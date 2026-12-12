@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -14,275 +14,277 @@
 <meta name="color-scheme" content="only light">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Literata:opsz,wght@7..72,500;7..72,600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Literata:opsz,wght@7..72,500;7..72,600&display=swap" rel="stylesheet">
 <style>
   :root {
-    --purple: #2C1170; --purple-hover: #4A2AA8; --purple-soft: #EFEBF8;
-    --honey: #9A6A2F; --ink: #2A2433; --body: #4A4352; --muted: #6A6372;
-    --cream: #FAF6F0; --sand: #F4EFE7; --line: #E6DFD3; --white: #FFFFFF;
-    --green: #1E6B3A; --green-soft: #E3F1E7; --red: #A12A2A;
+    color-scheme: only light;
+    --purple: #2C1170; --purple-2: #4A2AA8;
+    --lav: #B6ADD5; --lav-mid: #DED8EF; --lav-soft: #F3F0FA;
+    --ink: #221A33; --muted: #6E6680; --white: #FFFFFF;
+    --green: #1E7A44; --red: #A12A2A;
+    --safe-b: env(safe-area-inset-bottom);
   }
-  :root { color-scheme: only light; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; background: var(--white); color: var(--ink);
-    font-family: 'Figtree', system-ui, sans-serif; font-size: 17px; line-height: 1.5; }
-  .wrap { max-width: 480px; margin: 0 auto; padding: calc(20px + env(safe-area-inset-top)) 18px calc(40px + env(safe-area-inset-bottom)); }
-  header { text-align: center; padding: 6px 0 14px; }
-  header img { width: 210px; max-width: 70%; height: auto; }
-  h1, h2 { font-family: 'Literata', Georgia, serif; font-weight: 500; color: var(--purple); margin: 0; line-height: 1.15; }
-  h1 { font-size: 28px; }
-  h2 { font-size: 19px; margin-bottom: 10px; }
-  .card { background: var(--cream); border: 1px solid var(--line); border-radius: 16px; padding: 20px 18px; margin-top: 14px; }
-  .sub { color: var(--muted); font-size: 15px; margin: 4px 0 0; }
+  html, body { margin: 0; background: var(--white); color: var(--ink); font: 400 17px/1.5 'Figtree', system-ui, sans-serif; }
+  .wrap { max-width: 480px; margin: 0 auto; padding: calc(14px + env(safe-area-inset-top)) 18px 24px; }
   .hidden { display: none !important; }
+  h1, h2, .serif { font-family: 'Literata', Georgia, serif; font-weight: 500; color: var(--purple); margin: 0; line-height: 1.1; }
+  h1 { font-size: 27px; }
+  h2 { font-size: 15px; font-family: 'Figtree', sans-serif; font-weight: 700; color: var(--muted); text-transform: none; margin: 22px 2px 10px; }
+  .sub { color: var(--muted); font-size: 15px; margin: 6px 0 0; }
 
-  /* name picker */
+  header { display: flex; justify-content: center; padding: 4px 0 12px; }
+  header img { width: 150px; height: auto; }
+
+  /* live clock */
+  .clock { background: var(--purple); color: #fff; border-radius: 22px; padding: 20px 20px 18px; text-align: center; position: relative; overflow: hidden; }
+  .clock::after { content: ''; position: absolute; inset: auto -40px -60px auto; width: 170px; height: 170px; border-radius: 50%; background: rgba(182,173,213,.18); }
+  .clock .t { font-family: 'Literata', Georgia, serif; font-size: 46px; font-weight: 500; letter-spacing: .5px; line-height: 1; }
+  .clock .d { color: var(--lav); font-weight: 600; font-size: 15px; margin-top: 8px; }
+
+  .panel { background: var(--lav-soft); border-radius: 22px; padding: 20px 18px; margin-top: 14px; }
+
+  /* who */
   .names { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
-  .names button { font: 600 18px 'Figtree', sans-serif; color: var(--purple); background: var(--white);
-    border: 1.5px solid var(--line); border-radius: 14px; padding: 18px 10px; cursor: pointer; }
-  .names button:active { background: var(--purple-soft); border-color: var(--purple); }
+  .names button { display: flex; flex-direction: column; align-items: center; gap: 8px; font: 700 17px 'Figtree', sans-serif; color: var(--ink);
+    background: var(--white); border: 0; border-radius: 18px; padding: 16px 10px; cursor: pointer; box-shadow: 0 1px 0 var(--lav-mid); }
+  .names button:active { transform: scale(.98); }
+  .av { width: 44px; height: 44px; border-radius: 50%; background: var(--lav); color: var(--purple); display: grid; place-items: center; font: 800 18px 'Figtree', sans-serif; flex: none; }
 
-  /* greeting row */
-  .hello { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-  .link { background: none; border: 0; padding: 0; font: 500 15px 'Figtree', sans-serif; color: var(--purple); text-decoration: underline; cursor: pointer; }
-  .status { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--white); border: 1px solid var(--line); color: var(--body); font-size: 15px; }
-  .status b { color: var(--ink); }
-  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; background: var(--muted); }
-  .dot.in { background: #2E9E58; }
+  /* me row */
+  .me { display: flex; align-items: center; gap: 12px; }
+  .me .who { flex: 1; min-width: 0; }
+  .me .who b { display: block; font-size: 19px; color: var(--ink); }
+  .chip { display: block; font-size: 14px; color: var(--muted); line-height: 1.35; margin-top: 2px; }
+  .chip i { width: 9px; height: 9px; border-radius: 50%; background: #B9B3C7; display: inline-block; margin-right: 7px; vertical-align: 1px; }
+  .chip.on i { background: #2E9E58; box-shadow: 0 0 0 4px rgba(46,158,88,.15); }
+  .chip.on { color: var(--green); font-weight: 600; }
+  .link { background: none; border: 0; padding: 8px 4px; font: 600 15px 'Figtree', sans-serif; color: var(--purple); cursor: pointer; }
 
   /* jobs */
   .jobs { display: flex; flex-direction: column; gap: 8px; }
   .job { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; cursor: pointer;
-    font: 500 17px 'Figtree', sans-serif; color: var(--ink); background: var(--white);
-    border: 1.5px solid var(--line); border-radius: 12px; padding: 13px 14px; }
-  .job .tick { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #CFC6DD; flex: none; position: relative; }
-  .job.sel { border-color: var(--purple); background: var(--purple-soft); }
-  .job.sel .tick { border-color: var(--purple); background: var(--purple); }
-  .job.sel .tick::after { content: ''; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px;
-    border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
-  input[type=text], textarea { width: 100%; font: 400 17px 'Figtree', sans-serif; color: var(--ink);
-    border: 1.5px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--white); outline: none; }
-  input[type=text]:focus, textarea:focus { border-color: var(--purple); }
-  textarea { resize: vertical; min-height: 70px; }
-  .other { margin-top: 8px; }
-  .note-toggle { margin-top: 14px; }
+    font: 600 17px 'Figtree', sans-serif; color: var(--ink); background: var(--lav-soft); border: 2px solid transparent; border-radius: 16px; padding: 15px 16px; }
+  .job .dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--lav); flex: none; position: relative; }
+  .job.sel { border-color: var(--purple); background: var(--white); }
+  .job.sel .dot { background: var(--purple); border-color: var(--purple); }
+  .job.sel .dot::after { content: ''; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+  input[type=text], textarea { width: 100%; font: 500 17px 'Figtree', sans-serif; color: var(--ink); border: 2px solid var(--lav-mid);
+    border-radius: 16px; padding: 14px 16px; background: var(--white); outline: none; }
+  input:focus, textarea:focus { border-color: var(--purple); }
+  textarea { resize: vertical; min-height: 76px; }
+  .gap { margin-top: 10px; }
 
-  /* punch buttons */
-  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
-  .btn { font: 700 18px 'Figtree', sans-serif; border-radius: 999px; padding: 17px 10px; cursor: pointer;
-    border: 2px solid var(--purple); transition: background .15s, color .15s; }
-  .btn.primary { background: var(--purple); color: #fff; }
-  .btn.primary:hover { background: var(--purple-hover); border-color: var(--purple-hover); }
-  .btn.ghost { background: var(--white); color: var(--purple); }
-  .btn:disabled { opacity: .55; cursor: default; }
-  .err { color: var(--red); font-size: 15px; margin-top: 10px; }
+  /* sticky action bar */
+  .bar { position: sticky; bottom: 0; margin: 18px -18px 0; padding: 12px 18px calc(12px + var(--safe-b));
+    background: linear-gradient(to top, #fff 75%, rgba(255,255,255,0)); display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .btn { font: 800 18px 'Figtree', sans-serif; border-radius: 18px; padding: 18px 10px; cursor: pointer; border: 0; transition: transform .1s, background .15s; }
+  .btn:active { transform: scale(.98); }
+  .btn.primary { background: var(--purple); color: #fff; box-shadow: 0 6px 16px rgba(44,17,112,.25); }
+  .btn.soft { background: var(--lav-mid); color: var(--purple); }
+  .btn:disabled { opacity: .55; }
+  .btn.full { width: 100%; }
+  .err { color: var(--red); font-size: 15px; font-weight: 600; margin-top: 10px; }
 
-  /* confirmation */
-  .done { text-align: center; padding: 34px 20px; }
-  .check { width: 74px; height: 74px; border-radius: 50%; background: var(--green-soft); margin: 0 auto 16px; position: relative; }
-  .check::after { content: ''; position: absolute; left: 28px; top: 15px; width: 16px; height: 32px;
-    border: solid var(--green); border-width: 0 5px 5px 0; transform: rotate(45deg); }
-  .big-time { font-family: 'Literata', Georgia, serif; font-size: 40px; color: var(--purple); margin: 6px 0 2px; }
-  .done p { margin: 4px 0; color: var(--body); }
-  .done .btn { margin-top: 22px; width: 100%; }
+  /* done */
+  .done { text-align: center; padding: 30px 20px 24px; }
+  .check { width: 78px; height: 78px; border-radius: 50%; background: var(--purple); margin: 0 auto 16px; position: relative; }
+  .check::after { content: ''; position: absolute; left: 29px; top: 16px; width: 16px; height: 32px; border: solid #fff; border-width: 0 5px 5px 0; transform: rotate(45deg); }
+  .big { font-family: 'Literata', Georgia, serif; font-size: 52px; color: var(--purple); margin: 10px 0 4px; line-height: 1; }
+  .done p { margin: 4px 0; color: var(--muted); }
+  .done .job-name { display: inline-block; margin-top: 10px; background: var(--white); border-radius: 999px; padding: 8px 16px; font-weight: 700; color: var(--ink); }
 
-  .loading { text-align: center; color: var(--muted); padding: 40px 0; }
-  .spinner { width: 28px; height: 28px; border: 3px solid var(--line); border-top-color: var(--purple);
-    border-radius: 50%; margin: 0 auto 12px; animation: spin .8s linear infinite; }
+  .loading { text-align: center; color: var(--muted); padding: 50px 0; }
+  .spinner { width: 30px; height: 30px; border: 3px solid var(--lav-mid); border-top-color: var(--purple); border-radius: 50%; margin: 0 auto 12px; animation: spin .8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 26px; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header><img id="logo" src="logo.png" alt="Shimmer and Shine Cleaning"></header>
+  <header><img src="logo.png" alt="Shimmer and Shine Cleaning"></header>
+
+  <div class="clock"><div class="t" id="clkT">--:--</div><div class="d" id="clkD"></div></div>
 
   <div id="loading" class="loading"><div class="spinner"></div>Loading…</div>
 
-  <!-- PIN -->
   <section id="pin" class="hidden">
-    <div class="card">
+    <div class="panel">
       <h1>Crew PIN</h1>
-      <p class="sub">Enter the crew PIN once. This phone will remember it.</p>
-      <input type="text" id="pinIn" inputmode="numeric" autocomplete="off" placeholder="PIN" style="margin-top:14px;font-size:22px;letter-spacing:6px;text-align:center">
-      <button class="btn primary" id="pinBtn" style="width:100%;margin-top:12px">Continue</button>
+      <p class="sub">Enter it once. This phone will remember it.</p>
+      <input type="text" id="pinIn" inputmode="numeric" autocomplete="off" placeholder="• • • • • •" class="gap" style="font-size:24px;letter-spacing:8px;text-align:center">
+      <button class="btn primary full gap" id="pinBtn">Continue</button>
       <div class="err hidden" id="pinErr"></div>
     </div>
   </section>
 
-  <!-- Who's punching -->
   <section id="who" class="hidden">
-    <div class="card">
+    <div class="panel">
       <h1>Who's punching?</h1>
-      <p class="sub">This phone will remember you next time.</p>
+      <p class="sub">This phone will remember you.</p>
       <div class="names" id="names"></div>
     </div>
   </section>
 
-  <!-- Punch -->
   <section id="main" class="hidden">
-    <div class="card">
-      <div class="hello">
-        <h1 id="hi">Hi</h1>
-        <button class="link" id="notYou">Not you?</button>
+    <div class="panel">
+      <div class="me">
+        <div class="av" id="meAv"></div>
+        <div class="who"><b id="meName"></b><span class="chip" id="status">Checking…</span></div>
+        <button class="link" id="notYou">Switch</button>
       </div>
-      <div class="status" id="status">Checking your last punch…</div>
     </div>
 
-    <div class="card">
-      <h2>Which job?</h2>
-      <div class="jobs" id="jobs"></div>
-      <div class="other hidden" id="otherWrap"><input type="text" id="otherJob" placeholder="Type the job name"></div>
-      <div class="note-toggle">
-        <button class="link" id="noteBtn">+ Add a note</button>
-        <div class="hidden" id="noteWrap" style="margin-top:8px"><textarea id="note" placeholder="Anything we should know? (optional)"></textarea></div>
-      </div>
-      <div class="actions">
-        <button class="btn primary" id="inBtn">Clock In</button>
-        <button class="btn ghost" id="outBtn">Clock Out</button>
-      </div>
-      <div class="err hidden" id="err"></div>
+    <h2>Which job?</h2>
+    <div class="jobs" id="jobs"></div>
+    <div class="gap hidden" id="otherWrap"><input type="text" id="otherJob" placeholder="Type the job name"></div>
+    <button class="link gap" id="noteBtn">+ Add a note</button>
+    <div class="hidden" id="noteWrap"><textarea id="note" placeholder="Anything we should know? (optional)"></textarea></div>
+    <div class="err hidden" id="err"></div>
+
+    <div class="bar">
+      <button class="btn primary" id="inBtn">Clock In</button>
+      <button class="btn soft" id="outBtn">Clock Out</button>
     </div>
   </section>
 
-  <!-- Confirmation -->
   <section id="done" class="hidden">
-    <div class="card done">
+    <div class="panel done">
       <div class="check"></div>
-      <h1 id="doneTitle">Clocked in</h1>
-      <div class="big-time" id="doneTime"></div>
+      <h1 id="doneTitle">You're clocked in</h1>
+      <div class="big" id="doneTime"></div>
       <p id="doneDate"></p>
-      <p id="doneJob"></p>
-      <button class="btn primary" id="doneBtn">Done</button>
+      <span class="job-name" id="doneJob"></span>
+      <button class="btn primary full" id="doneBtn" style="margin-top:22px">Done</button>
     </div>
   </section>
-
-  <footer>Shimmer &amp; Shine Cleaning · Punch Clock</footer>
 </div>
 
 <script src="config.js"></script>
 <script>
-  var S = { people: [], jobs: {}, me: null, job: null, last: null, busy: false };
-  var OTHER = '__other__';
+{
+  const S = { people: [], jobs: {}, me: null, job: null, busy: false };
+  const OTHER = '__other__';
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const store = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+  const recall = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const show = id => { ['loading', 'pin', 'who', 'main', 'done'].forEach(s => $(s).classList.toggle('hidden', s !== id)); window.scrollTo(0, 0); };
+  const initial = n => (n || '?').trim().charAt(0).toUpperCase();
+  let PIN = recall('pp_pin');
 
-  function $(id) { return document.getElementById(id); }
-  function show(id) { ['loading', 'pin', 'who', 'main', 'done'].forEach(function (s) { $(s).classList.toggle('hidden', s !== id); }); window.scrollTo(0, 0); }
-  function store(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} }
-  function recall(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function tick() {
+    const d = new Date();
+    $('clkT').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    $('clkD').textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+  }
+  tick(); setInterval(tick, 1000);
 
-  var PIN = recall('pp_pin');
   function api(action, params, ok, fail) {
-    fail = fail || function (e) { showErr(e && e.message ? e.message : String(e)); };
-    var url = window.PUNCH_API, opts;
+    fail = fail || (e => showErr(e.message || String(e)));
+    let url = window.PUNCH_API, opts;
     if (action === 'punch') {
       opts = { method: 'POST', body: JSON.stringify(Object.assign({ pin: PIN }, params)) };
     } else {
-      var q = Object.assign({ api: action, pin: PIN }, params);
-      url += '?' + Object.keys(q).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(q[k] == null ? '' : q[k]); }).join('&');
+      const q = Object.assign({ api: action, pin: PIN }, params);
+      url += '?' + Object.keys(q).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(q[k] == null ? '' : q[k])).join('&');
       opts = { method: 'GET' };
     }
-    fetch(url, opts).then(function (r) { return r.json(); }).then(function (d) {
-      if (d.ok) { ok(d); return; }
-      if (d.pin) { store('pp_pin', null); PIN = null; askPin(d.error); return; }
+    fetch(url, opts).then(r => r.json()).then(d => {
+      if (d.ok) return ok(d);
+      if (d.pin) { store('pp_pin', null); PIN = null; return askPin(d.error); }
       fail(new Error(d.error || 'Something went wrong.'));
-    }).catch(function () { fail(new Error('No connection. Check your signal and try again.')); });
+    }).catch(() => fail(new Error('No connection. Check your signal and try again.')));
   }
 
   function askPin(msg) {
     $('pinIn').value = '';
     $('pinErr').textContent = msg || ''; $('pinErr').classList.toggle('hidden', !msg);
-    show('pin'); $('pinIn').focus();
+    show('pin');
   }
 
   function start() {
-    if (!PIN) { askPin(); return; }
+    if (!PIN) return askPin();
     show('loading');
-    api('setup', {}, function (d) {
+    api('setup', {}, d => {
       S.people = d.people; S.jobs = d.jobs;
-      $('names').innerHTML = S.people.map(function (p) { return '<button data-name="' + esc(p) + '">' + esc(p) + '</button>'; }).join('');
-      var saved = recall('pp_name');
-      if (saved && S.people.indexOf(saved) > -1) pick(saved); else show('who');
-    }, function (e) { $('loading').innerHTML = 'Could not load the punch clock. ' + esc(e.message || e) + '<br><br><button class="btn primary" onclick="location.reload()">Try again</button>'; show('loading'); });
+      $('names').innerHTML = S.people.map(p => '<button data-name="' + esc(p) + '"><span class="av">' + esc(initial(p)) + '</span>' + esc(p) + '</button>').join('');
+      const saved = recall('pp_name');
+      if (saved && S.people.includes(saved)) pick(saved); else show('who');
+    }, e => { $('loading').innerHTML = 'Could not load. ' + esc(e.message) + '<br><br><button class="btn primary" onclick="location.reload()">Try again</button>'; show('loading'); });
   }
 
   function pick(name) {
     S.me = name; S.job = null; store('pp_name', name);
-    $('hi').textContent = 'Hi, ' + name;
-    $('note').value = ''; $('otherJob').value = ''; $('noteWrap').classList.add('hidden'); $('noteBtn').classList.remove('hidden');
-    hideErr(); renderJobs(); setSuggested(null);
-    $('status').innerHTML = 'Checking your last punch…';
+    $('meName').textContent = name; $('meAv').textContent = initial(name);
+    $('note').value = ''; $('otherJob').value = '';
+    $('noteWrap').classList.add('hidden'); $('noteBtn').classList.remove('hidden');
+    hideErr(); renderJobs(); suggest('in');
+    const st = $('status'); st.className = 'chip'; st.innerHTML = '<i></i>Checking…';
     show('main');
-    api('last', { name: name }, function (d) {
-      var lp = d.last; S.last = lp;
-      if (!lp) { $('status').innerHTML = 'No punches yet.'; return; }
-      var isIn = /^in$/i.test(lp.punch);
-      $('status').innerHTML = '<span class="dot' + (isIn ? ' in' : '') + '"></span>Last punch: <b>' + (isIn ? 'In' : 'Out') + '</b> at <b>' + esc(lp.time) + '</b> ' + esc(lp.when) + (lp.job ? ' · ' + esc(lp.job) : '');
-      if (isIn && lp.today) {
-        if ((S.jobs[S.me] || []).indexOf(lp.job) > -1) selectJob(lp.job);
-        setSuggested('out');
-      } else setSuggested('in');
-    }, function () { $('status').innerHTML = 'Couldn’t check your last punch.'; });
+    api('last', { name }, d => {
+      const lp = d.last;
+      if (!lp) { st.innerHTML = '<i></i>No punches yet'; return; }
+      const on = /^in$/i.test(lp.punch);
+      st.className = 'chip' + (on && lp.today ? ' on' : '');
+      st.innerHTML = '<i></i>' + (on && lp.today ? 'Clocked in ' + esc(lp.time) : 'Last: ' + (on ? 'In ' : 'Out ') + esc(lp.time) + ' ' + esc(lp.when)) + (lp.job ? ' · ' + esc(lp.job) : '');
+      if (on && lp.today) { if ((S.jobs[S.me] || []).includes(lp.job)) selectJob(lp.job); suggest('out'); }
+    }, () => { st.innerHTML = '<i></i>Couldn’t check last punch'; });
   }
 
   function renderJobs() {
-    var list = (S.jobs[S.me] || []).slice();
-    var html = list.map(function (j) { return '<button class="job" data-job="' + esc(j) + '"><span class="tick"></span>' + esc(j) + '</button>'; }).join('');
-    html += '<button class="job" data-job="' + OTHER + '"><span class="tick"></span>Other job…</button>';
-    $('jobs').innerHTML = html;
+    const list = S.jobs[S.me] || [];
+    $('jobs').innerHTML = list.map(j => '<button class="job" data-job="' + esc(j) + '"><span class="dot"></span>' + esc(j) + '</button>').join('')
+      + '<button class="job" data-job="' + OTHER + '"><span class="dot"></span>Other job…</button>';
     $('otherWrap').classList.add('hidden');
   }
 
   function selectJob(j) {
     S.job = j;
-    Array.prototype.forEach.call(document.querySelectorAll('.job'), function (b) { b.classList.toggle('sel', b.getAttribute('data-job') === j); });
+    document.querySelectorAll('.job').forEach(b => b.classList.toggle('sel', b.dataset.job === j));
     $('otherWrap').classList.toggle('hidden', j !== OTHER);
     if (j === OTHER) $('otherJob').focus();
     hideErr();
   }
 
-  function setSuggested(which) {
-    $('inBtn').className = 'btn ' + (which === 'out' ? 'ghost' : 'primary');
-    $('outBtn').className = 'btn ' + (which === 'out' ? 'primary' : 'ghost');
+  function suggest(w) {
+    $('inBtn').className = 'btn ' + (w === 'out' ? 'soft' : 'primary');
+    $('outBtn').className = 'btn ' + (w === 'out' ? 'primary' : 'soft');
   }
 
   function punch(type) {
     if (S.busy) return;
-    var job = S.job === OTHER ? $('otherJob').value.trim() : S.job;
-    if (!job) { showErr(S.job === OTHER ? 'Type the job name.' : 'Pick a job first.'); return; }
+    const job = S.job === OTHER ? $('otherJob').value.trim() : S.job;
+    if (!job) return showErr(S.job === OTHER ? 'Type the job name.' : 'Pick a job first.');
     S.busy = true; $('inBtn').disabled = $('outBtn').disabled = true;
-    var btn = type === 'In' ? $('inBtn') : $('outBtn'); var label = btn.textContent; btn.textContent = 'Saving…';
-    api('punch', { name: S.me, punch: type, job: job, note: $('note').value.trim() }, function (d) {
-      var r = d.result;
-      S.busy = false; $('inBtn').disabled = $('outBtn').disabled = false; btn.textContent = label;
+    const btn = type === 'In' ? $('inBtn') : $('outBtn'); const label = btn.textContent; btn.textContent = 'Saving…';
+    const done = () => { S.busy = false; $('inBtn').disabled = $('outBtn').disabled = false; btn.textContent = label; };
+    api('punch', { name: S.me, punch: type, job, note: $('note').value.trim() }, d => {
+      done(); const r = d.result;
       $('doneTitle').textContent = /^in$/i.test(r.punch) ? 'You’re clocked in' : 'You’re clocked out';
-      $('doneTime').textContent = r.time;
-      $('doneDate').textContent = r.date;
-      $('doneJob').innerHTML = '<b>' + esc(r.job) + '</b> · ' + esc(r.name);
+      $('doneTime').textContent = r.time; $('doneDate').textContent = r.date; $('doneJob').textContent = r.job;
       show('done');
-    }, function (e) {
-      S.busy = false; $('inBtn').disabled = $('outBtn').disabled = false; btn.textContent = label;
-      showErr('That punch didn’t save. ' + (e && e.message ? e.message : '') + ' Please try again.');
-    });
+    }, e => { done(); showErr('That punch didn’t save. ' + e.message); });
   }
 
   function showErr(m) { $('err').textContent = m; $('err').classList.remove('hidden'); }
   function hideErr() { $('err').classList.add('hidden'); }
 
-  document.addEventListener('click', function (e) {
-    var n = e.target.closest('[data-name]'); if (n) { pick(n.getAttribute('data-name')); return; }
-    var j = e.target.closest('[data-job]'); if (j) { selectJob(j.getAttribute('data-job')); return; }
+  document.addEventListener('click', e => {
+    const n = e.target.closest('[data-name]'); if (n) return pick(n.dataset.name);
+    const j = e.target.closest('[data-job]'); if (j) return selectJob(j.dataset.job);
   });
-  $('notYou').onclick = function () { store('pp_name', null); S.me = null; show('who'); };
-  $('noteBtn').onclick = function () { $('noteWrap').classList.remove('hidden'); $('noteBtn').classList.add('hidden'); $('note').focus(); };
-  $('inBtn').onclick = function () { punch('In'); };
-  $('outBtn').onclick = function () { punch('Out'); };
-  $('doneBtn').onclick = function () { pick(S.me); };
-  $('pinBtn').onclick = function () { var v = $('pinIn').value.trim(); if (!v) return; PIN = v; store('pp_pin', v); start(); };
-  $('pinIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('pinBtn').click(); });
+  $('notYou').onclick = () => { store('pp_name', null); S.me = null; show('who'); };
+  $('noteBtn').onclick = () => { $('noteWrap').classList.remove('hidden'); $('noteBtn').classList.add('hidden'); $('note').focus(); };
+  $('inBtn').onclick = () => punch('In');
+  $('outBtn').onclick = () => punch('Out');
+  $('doneBtn').onclick = () => pick(S.me);
+  $('pinBtn').onclick = () => { const v = $('pinIn').value.trim(); if (!v) return; PIN = v; store('pp_pin', v); start(); };
+  $('pinIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('pinBtn').click(); });
   if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js'); } catch (e) {} }
 
   start();
+}
 </script>
 </body>
 </html>
