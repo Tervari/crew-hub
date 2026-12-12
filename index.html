@@ -10,25 +10,29 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="S&amp;S Crew">
-<meta name="theme-color" content="#FFFFFF">
-<meta name="color-scheme" content="only light">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#120D1C" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Literata:opsz,wght@7..72,500;7..72,600&display=swap" rel="stylesheet">
 <style>
   :root {
-    color-scheme: only light;
+    color-scheme: light dark;
     --purple: #2C1170; --purple-2: #4A2AA8;
     --lav: #B6ADD5; --lav-mid: #DED8EF; --lav-soft: #F3F0FA;
     --ink: #221A33; --muted: #6E6680; --white: #FFFFFF;
     --green: #1E7A44; --red: #A12A2A;
+    --bg: #FFFFFF; --panel: var(--lav-soft); --tile: #FFFFFF; --jobtile: var(--lav-soft); --jobsel: #FFFFFF; --field: #FFFFFF;
+    --head: var(--purple); --clockbg: var(--purple); --btn: var(--purple); --btntext: #FFFFFF; --soft: var(--lav-mid); --softtext: var(--purple);
+    --av: var(--lav); --avtext: var(--purple); --line: var(--lav-mid); --sel: var(--purple);
     --safe-b: env(safe-area-inset-bottom);
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; background: var(--white); color: var(--ink); font: 400 17px/1.5 'Figtree', system-ui, sans-serif; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.5 'Figtree', system-ui, sans-serif; }
   .wrap { max-width: 480px; margin: 0 auto; padding: calc(14px + env(safe-area-inset-top)) 18px 24px; }
   .hidden { display: none !important; }
-  h1, h2, .serif { font-family: 'Literata', Georgia, serif; font-weight: 500; color: var(--purple); margin: 0; line-height: 1.1; }
+  h1, h2, .serif { font-family: 'Literata', Georgia, serif; font-weight: 500; color: var(--head); margin: 0; line-height: 1.1; }
   h1 { font-size: 27px; }
   h2 { font-size: 15px; font-family: 'Figtree', sans-serif; font-weight: 700; color: var(--muted); text-transform: none; margin: 22px 2px 10px; }
   .sub { color: var(--muted); font-size: 15px; margin: 6px 0 0; }
@@ -37,19 +41,19 @@
   header img { width: 150px; height: auto; }
 
   /* live clock */
-  .clock { background: var(--purple); color: #fff; border-radius: 22px; padding: 20px 20px 18px; text-align: center; position: relative; overflow: hidden; }
+  .clock { background: var(--clockbg); color: #fff; border-radius: 22px; padding: 20px 20px 18px; text-align: center; position: relative; overflow: hidden; }
   .clock::after { content: ''; position: absolute; inset: auto -40px -60px auto; width: 170px; height: 170px; border-radius: 50%; background: rgba(182,173,213,.18); }
   .clock .t { font-family: 'Literata', Georgia, serif; font-size: 46px; font-weight: 500; letter-spacing: .5px; line-height: 1; }
   .clock .d { color: var(--lav); font-weight: 600; font-size: 15px; margin-top: 8px; }
 
-  .panel { background: var(--lav-soft); border-radius: 22px; padding: 20px 18px; margin-top: 14px; }
+  .panel { background: var(--panel); border-radius: 22px; padding: 20px 18px; margin-top: 14px; }
 
   /* who */
   .names { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
   .names button { display: flex; flex-direction: column; align-items: center; gap: 8px; font: 700 17px 'Figtree', sans-serif; color: var(--ink);
-    background: var(--white); border: 0; border-radius: 18px; padding: 16px 10px; cursor: pointer; box-shadow: 0 1px 0 var(--lav-mid); }
+    background: var(--tile); border: 0; border-radius: 18px; padding: 16px 10px; cursor: pointer; box-shadow: 0 1px 0 var(--line); }
   .names button:active { transform: scale(.98); }
-  .av { width: 44px; height: 44px; border-radius: 50%; background: var(--lav); color: var(--purple); display: grid; place-items: center; font: 800 18px 'Figtree', sans-serif; flex: none; }
+  .av { width: 44px; height: 44px; border-radius: 50%; background: var(--av); color: var(--avtext); display: grid; place-items: center; font: 800 18px 'Figtree', sans-serif; flex: none; }
 
   /* me row */
   .me { display: flex; align-items: center; gap: 12px; }
@@ -59,50 +63,59 @@
   .chip i { width: 9px; height: 9px; border-radius: 50%; background: #B9B3C7; display: inline-block; margin-right: 7px; vertical-align: 1px; }
   .chip.on i { background: #2E9E58; box-shadow: 0 0 0 4px rgba(46,158,88,.15); }
   .chip.on { color: var(--green); font-weight: 600; }
-  .link { background: none; border: 0; padding: 8px 4px; font: 600 15px 'Figtree', sans-serif; color: var(--purple); cursor: pointer; }
+  .link { background: none; border: 0; padding: 8px 4px; font: 600 15px 'Figtree', sans-serif; color: var(--head); cursor: pointer; }
 
   /* jobs */
   .jobs { display: flex; flex-direction: column; gap: 8px; }
   .job { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; cursor: pointer;
-    font: 600 17px 'Figtree', sans-serif; color: var(--ink); background: var(--lav-soft); border: 2px solid transparent; border-radius: 16px; padding: 15px 16px; }
+    font: 600 17px 'Figtree', sans-serif; color: var(--ink); background: var(--jobtile); border: 2px solid transparent; border-radius: 16px; padding: 15px 16px; }
   .job .dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--lav); flex: none; position: relative; }
-  .job.sel { border-color: var(--purple); background: var(--white); }
-  .job.sel .dot { background: var(--purple); border-color: var(--purple); }
+  .job.sel { border-color: var(--sel); background: var(--jobsel); }
+  .job.sel .dot { background: var(--sel); border-color: var(--sel); }
   .job.sel .dot::after { content: ''; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
-  input[type=text], textarea { width: 100%; font: 500 17px 'Figtree', sans-serif; color: var(--ink); border: 2px solid var(--lav-mid);
-    border-radius: 16px; padding: 14px 16px; background: var(--white); outline: none; }
-  input:focus, textarea:focus { border-color: var(--purple); }
+  input[type=text], textarea { width: 100%; font: 500 17px 'Figtree', sans-serif; color: var(--ink); border: 2px solid var(--line);
+    border-radius: 16px; padding: 14px 16px; background: var(--field); outline: none; }
+  input:focus, textarea:focus { border-color: var(--sel); }
   textarea { resize: vertical; min-height: 76px; }
   .gap { margin-top: 10px; }
 
   /* sticky action bar */
   .bar { position: sticky; bottom: 0; margin: 18px -18px 0; padding: 12px 18px calc(12px + var(--safe-b));
-    background: linear-gradient(to top, #fff 75%, rgba(255,255,255,0)); display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    background: linear-gradient(to top, var(--bg) 75%, transparent); display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .btn { font: 800 18px 'Figtree', sans-serif; border-radius: 18px; padding: 18px 10px; cursor: pointer; border: 0; transition: transform .1s, background .15s; }
   .btn:active { transform: scale(.98); }
-  .btn.primary { background: var(--purple); color: #fff; box-shadow: 0 6px 16px rgba(44,17,112,.25); }
-  .btn.soft { background: var(--lav-mid); color: var(--purple); }
+  .btn.primary { background: var(--btn); color: var(--btntext); box-shadow: 0 6px 16px rgba(44,17,112,.25); }
+  .btn.soft { background: var(--soft); color: var(--softtext); }
   .btn:disabled { opacity: .55; }
   .btn.full { width: 100%; }
   .err { color: var(--red); font-size: 15px; font-weight: 600; margin-top: 10px; }
 
   /* done */
   .done { text-align: center; padding: 30px 20px 24px; }
-  .check { width: 78px; height: 78px; border-radius: 50%; background: var(--purple); margin: 0 auto 16px; position: relative; }
-  .check::after { content: ''; position: absolute; left: 29px; top: 16px; width: 16px; height: 32px; border: solid #fff; border-width: 0 5px 5px 0; transform: rotate(45deg); }
-  .big { font-family: 'Literata', Georgia, serif; font-size: 52px; color: var(--purple); margin: 10px 0 4px; line-height: 1; }
+  .check { width: 78px; height: 78px; border-radius: 50%; background: var(--btn); margin: 0 auto 16px; position: relative; }
+  .check::after { content: ''; position: absolute; left: 29px; top: 16px; width: 16px; height: 32px; border: solid var(--btntext); border-width: 0 5px 5px 0; transform: rotate(45deg); }
+  .big { font-family: 'Literata', Georgia, serif; font-size: 52px; color: var(--head); margin: 10px 0 4px; line-height: 1; }
   .done p { margin: 4px 0; color: var(--muted); }
-  .done .job-name { display: inline-block; margin-top: 10px; background: var(--white); border-radius: 999px; padding: 8px 16px; font-weight: 700; color: var(--ink); }
+  .done .job-name { display: inline-block; margin-top: 10px; background: var(--tile); border-radius: 999px; padding: 8px 16px; font-weight: 700; color: var(--ink); }
 
   .loading { text-align: center; color: var(--muted); padding: 50px 0; }
-  .spinner { width: 30px; height: 30px; border: 3px solid var(--lav-mid); border-top-color: var(--purple); border-radius: 50%; margin: 0 auto 12px; animation: spin .8s linear infinite; }
+  .spinner { width: 30px; height: 30px; border: 3px solid var(--line); border-top-color: var(--sel); border-radius: 50%; margin: 0 auto 12px; animation: spin .8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #120D1C; --panel: #1D1630; --tile: #2A2142; --jobtile: #1D1630; --jobsel: #2A2142; --field: #1D1630;
+      --ink: #EEEAF7; --muted: #A79FBD; --head: #DCD5F2; --clockbg: #2C1170; --btn: #B6ADD5; --btntext: #1A1030;
+      --soft: #2A2142; --softtext: #DCD5F2; --av: #3A2D63; --avtext: #E8E3F8; --line: #3A3055; --sel: #B6ADD5;
+      --green: #6FD69A; --red: #FF8A8A;
+    }
+    .clock::after { background: rgba(182,173,213,.12); }
+  }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header><img src="logo.png" alt="Shimmer and Shine Cleaning"></header>
+  <header><picture><source srcset="logo-dark.png" media="(prefers-color-scheme: dark)"><img src="logo.png" alt="Shimmer and Shine Cleaning"></picture></header>
 
   <div class="clock"><div class="t" id="clkT">--:--</div><div class="d" id="clkD"></div></div>
 
