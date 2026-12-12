@@ -150,9 +150,9 @@
 
     <h2>Which job?</h2>
     <div class="jobs" id="jobs"></div>
-    <div class="gap hidden" id="otherWrap"><input type="text" id="otherJob" placeholder="Type the job name"></div>
+    <div class="gap hidden" id="otherWrap"><input type="text" id="otherJob" maxlength="80" placeholder="Type the job name"></div>
     <button class="link gap" id="noteBtn">+ Add a note</button>
-    <div class="hidden" id="noteWrap"><textarea id="note" placeholder="Anything we should know? (optional)"></textarea></div>
+    <div class="hidden" id="noteWrap"><textarea id="note" maxlength="300" placeholder="Anything we should know? (optional)"></textarea></div>
     <div class="err hidden" id="err"></div>
 
     <div class="bar">
@@ -185,6 +185,7 @@
   const show = id => { ['loading', 'pin', 'who', 'main', 'done'].forEach(s => $(s).classList.toggle('hidden', s !== id)); window.scrollTo(0, 0); };
   const initial = n => (n || '?').trim().charAt(0).toUpperCase();
   let PIN = recall('pp_pin');
+  let PASS = recall('pp_pass');
 
   function tick() {
     const d = new Date();
@@ -197,18 +198,23 @@
     fail = fail || (e => showErr(e.message || String(e)));
     let url = window.PUNCH_API, opts;
     if (action === 'punch') {
-      opts = { method: 'POST', body: JSON.stringify(Object.assign({ pin: PIN }, params)) };
+      opts = { method: 'POST', body: JSON.stringify(Object.assign(cred(), params)) };
     } else {
-      const q = Object.assign({ api: action, pin: PIN }, params);
+      const q = Object.assign({ api: action }, cred(), params);
       url += '?' + Object.keys(q).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(q[k] == null ? '' : q[k])).join('&');
       opts = { method: 'GET' };
     }
     fetch(url, opts).then(r => r.json()).then(d => {
+      if (d.pass) { PASS = d.pass; store('pp_pass', PASS); PIN = null; store('pp_pin', null); }
       if (d.ok) return ok(d);
-      if (d.pin) { store('pp_pin', null); PIN = null; return askPin(d.error); }
+      if (d.locked) return askPin(d.error);
+      if (d.pin) { PIN = PASS = null; store('pp_pin', null); store('pp_pass', null); return askPin(d.error); }
       fail(new Error(d.error || 'Something went wrong.'));
     }).catch(() => fail(new Error('No connection. Check your signal and try again.')));
   }
+
+  // This phone's own pass once it has one, otherwise the PIN that was typed.
+  function cred() { return PASS ? { pass: PASS } : { pin: PIN }; }
 
   function askPin(msg) {
     $('pinIn').value = '';
@@ -217,7 +223,7 @@
   }
 
   function start() {
-    if (!PIN) return askPin();
+    if (!PASS && !PIN) return askPin();
     show('loading');
     api('setup', {}, d => {
       S.people = d.people; S.jobs = d.jobs;
@@ -292,7 +298,7 @@
   $('inBtn').onclick = () => punch('In');
   $('outBtn').onclick = () => punch('Out');
   $('doneBtn').onclick = () => pick(S.me);
-  $('pinBtn').onclick = () => { const v = $('pinIn').value.trim(); if (!v) return; PIN = v; store('pp_pin', v); start(); };
+  $('pinBtn').onclick = () => { const v = $('pinIn').value.trim(); if (!v) return; PIN = v; store('pp_pin', v); PASS = null; store('pp_pass', null); start(); };
   $('pinIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('pinBtn').click(); });
   if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js'); } catch (e) {} }
 
