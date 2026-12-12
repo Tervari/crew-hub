@@ -13,7 +13,6 @@
 <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#120D1C" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
-<script>if (/SamsungBrowser/i.test(navigator.userAgent)) document.documentElement.classList.add('dark');</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Literata:opsz,wght@7..72,500;7..72,600&display=swap" rel="stylesheet">
@@ -111,16 +110,6 @@
     }
     .clock::after { background: rgba(182,173,213,.12); }
   }
-  /* Samsung Internet ignores the site's dark theme and darkens pages itself, so it always gets this one */
-
-    :root.dark {
-      --bg: #120D1C; --panel: #1D1630; --tile: #2A2142; --jobtile: #1D1630; --jobsel: #2A2142; --field: #1D1630;
-      --ink: #EEEAF7; --muted: #A79FBD; --head: #DCD5F2; --clockbg: #2C1170; --btn: #B6ADD5; --btntext: #1A1030;
-      --soft: #2A2142; --softtext: #DCD5F2; --av: #3A2D63; --avtext: #E8E3F8; --line: #3A3055; --sel: #B6ADD5;
-      --green: #6FD69A; --red: #FF8A8A;
-    }
-    .dark .clock::after { background: rgba(182,173,213,.12); }
-  
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -196,7 +185,6 @@
   const show = id => { ['loading', 'pin', 'who', 'main', 'done'].forEach(s => $(s).classList.toggle('hidden', s !== id)); window.scrollTo(0, 0); };
   const initial = n => (n || '?').trim().charAt(0).toUpperCase();
   let PIN = recall('pp_pin');
-  if (document.documentElement.classList.contains('dark')) { const pic = document.querySelector('header picture'); pic.querySelector('source').remove(); pic.querySelector('img').src = 'logo-dark.png'; }
 
   function tick() {
     const d = new Date();
