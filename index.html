@@ -372,7 +372,7 @@
     let html = '';
     if (!h.days.length) html = '<div class="empty">No punches this week.</div>';
     h.days.forEach(day => {
-      html += '<h2>' + esc(day.label) + '</h2>';
+      html += '<h2>' + esc(day.label) + (day.from ? ' <span style="font-weight:500">· from ' + esc(day.from) + '’s punches</span>' : '') + '</h2>';
       day.shifts.forEach(s => {
         const when = (s.timeIn || '?') + ' – ' + (s.timeOut || (s.open ? 'now' : '?'));
         const right = s.hours != null ? '<span class="hrs">' + num(s.hours) + ' hrs</span>'
