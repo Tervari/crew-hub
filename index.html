@@ -101,6 +101,8 @@
 
   /* my hours */
   .rowbtn { margin-top: 10px; }
+  .shift .what a { color: var(--head); font-size: 14px; font-weight: 600; text-decoration: none; display: inline-block; margin-top: 2px; }
+  .shift .what .with { display: block; }
   .rowbtn .ico { color: var(--lav); flex: none; }
   .rowbtn .chev { margin-left: auto; color: var(--muted); font-size: 22px; line-height: 1; }
   .weeknav { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
@@ -172,6 +174,7 @@
     </div>
 
     <button class="job rowbtn" id="hoursBtn"><svg class="ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>My hours<span class="chev">›</span></button>
+    <button class="job rowbtn" id="schedBtn" style="margin-top:8px"><svg class="ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>My schedule<span class="chev">›</span></button>
 
     <h2>Which job?</h2>
     <div class="jobs" id="jobs"></div>
@@ -210,6 +213,22 @@
     <p class="fine hidden" id="weekFine">These are your punches. Brady checks them before payday, so tell him if something looks off. <button class="link" id="myLock">Lock</button></p>
   </section>
 
+  <section id="sched" class="hidden">
+    <div class="panel">
+      <div class="me">
+        <div class="who"><h1>My schedule</h1><span class="chip" id="schedWho"></span></div>
+        <button class="link" id="schedBack">Back</button>
+      </div>
+      <div class="weeknav">
+        <button class="arrow" id="scPrev" aria-label="This week">‹</button>
+        <div class="lbl"><b id="scLabel"></b><span id="scRange"></span></div>
+        <button class="arrow" id="scNext" aria-label="Next week">›</button>
+      </div>
+    </div>
+    <div id="schedBody"></div>
+    <p class="fine hidden" id="schedFine">From the job calendar. Plans can change, so check with Brady if something looks off.</p>
+  </section>
+
   <section id="done" class="hidden">
     <div class="panel done">
       <div class="check"></div>
@@ -231,7 +250,7 @@
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const store = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
   const recall = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-  const show = id => { ['loading', 'pin', 'who', 'main', 'hours', 'done'].forEach(s => $(s).classList.toggle('hidden', s !== id)); window.scrollTo(0, 0); };
+  const show = id => { ['loading', 'pin', 'who', 'main', 'hours', 'sched', 'done'].forEach(s => $(s).classList.toggle('hidden', s !== id)); window.scrollTo(0, 0); };
   const initial = n => (n || '?').trim().charAt(0).toUpperCase();
   let PIN = recall('pp_pin');
   let PASS = recall('pp_pass');
@@ -391,6 +410,33 @@
     $('weekFine').classList.remove('hidden');
   }
 
+  // ---- My schedule ----
+  function openSched() {
+    S.sweek = 0; $('schedWho').textContent = S.me; show('sched'); loadSched();
+  }
+  function loadSched() {
+    $('scPrev').disabled = S.sweek <= 0; $('scNext').disabled = S.sweek >= 1;
+    $('scLabel').textContent = S.sweek ? 'Next week' : 'This week'; $('scRange').textContent = '';
+    $('schedFine').classList.add('hidden');
+    $('schedBody').innerHTML = '<div class="loading"><div class="spinner"></div>Loading…</div>';
+    api('schedule', { name: S.me, week: S.sweek }, d => {
+      const sc = d.schedule;
+      $('scLabel').textContent = sc.label; $('scRange').textContent = sc.range;
+      let html = '';
+      if (!sc.days.length) html = '<div class="empty">No jobs on the calendar for you ' + (sc.week ? 'next week' : 'this week') + '.</div>';
+      sc.days.forEach(day => {
+        html += '<h2>' + esc(day.label) + (day.today ? ' <span style="font-weight:500">· Today</span>' : '') + '</h2>';
+        day.jobs.forEach(j => {
+          const maps = j.address ? '<a href="https://maps.google.com/?q=' + encodeURIComponent(j.address) + '" target="_blank" rel="noopener">' + esc(j.address) + '</a>' : '';
+          html += '<div class="shift"><div class="what"><b>' + esc(j.job) + '</b><span>' + esc(j.time) + '</span>'
+            + (j.with.length ? '<span class="with">With ' + esc(j.with.join(', ')) + '</span>' : '') + maps + '</div></div>';
+        });
+      });
+      $('schedBody').innerHTML = html;
+      $('schedFine').classList.remove('hidden');
+    }, e => { $('schedBody').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+
   function showErr(m) { $('err').textContent = m; $('err').classList.remove('hidden'); }
   function hideErr() { $('err').classList.add('hidden'); }
 
@@ -404,6 +450,10 @@
   $('outBtn').onclick = () => punch('Out');
   $('doneBtn').onclick = () => pick(S.me);
   $('hoursBtn').onclick = openHours;
+  $('schedBtn').onclick = openSched;
+  $('schedBack').onclick = () => show('main');
+  $('scPrev').onclick = () => { if (S.sweek > 0) { S.sweek--; loadSched(); } };
+  $('scNext').onclick = () => { if (S.sweek < 1) { S.sweek++; loadSched(); } };
   $('hoursBack').onclick = () => show('main');
   $('myPinBtn').onclick = () => { const v = $('myPinIn').value.trim(); if (v) loadWeek(v); };
   $('myPinIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('myPinBtn').click(); });
