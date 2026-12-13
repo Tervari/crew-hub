@@ -99,6 +99,9 @@
   .done .job-name { display: inline-block; margin-top: 10px; background: var(--tile); border-radius: 999px; padding: 8px 16px; font-weight: 700; color: var(--ink); }
 
   /* my hours */
+  .rowbtn { margin-top: 10px; }
+  .rowbtn .ico { color: var(--lav); flex: none; }
+  .rowbtn .chev { margin-left: auto; color: var(--muted); font-size: 22px; line-height: 1; }
   .weeknav { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
   .weeknav .lbl { flex: 1; text-align: center; }
   .weeknav .lbl b { display: block; font-size: 17px; color: var(--ink); }
@@ -163,10 +166,11 @@
       <div class="me">
         <div class="av" id="meAv"></div>
         <div class="who"><b id="meName"></b><span class="chip" id="status">Checking…</span></div>
-        <button class="link" id="hoursBtn">My hours</button>
         <button class="link" id="notYou">Switch</button>
       </div>
     </div>
+
+    <button class="job rowbtn" id="hoursBtn"><svg class="ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>My hours<span class="chev">›</span></button>
 
     <h2>Which job?</h2>
     <div class="jobs" id="jobs"></div>
