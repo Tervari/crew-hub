@@ -1,5 +1,5 @@
 // Caches the app shell so it opens fast. Punches always go to the network.
-const C = 'crew-v14';
+const C = 'crew-v15';
 const SHELL = ['./', 'index.html', 'config.js', 'logo.png', 'logo-dark.png', 'icon-192.png', 'manifest.webmanifest'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x))))); self.clients.claim(); });
