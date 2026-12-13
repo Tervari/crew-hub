@@ -98,6 +98,25 @@
   .done p { margin: 4px 0; color: var(--muted); }
   .done .job-name { display: inline-block; margin-top: 10px; background: var(--tile); border-radius: 999px; padding: 8px 16px; font-weight: 700; color: var(--ink); }
 
+  /* my hours */
+  .weeknav { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+  .weeknav .lbl { flex: 1; text-align: center; }
+  .weeknav .lbl b { display: block; font-size: 17px; color: var(--ink); }
+  .weeknav .lbl span { font-size: 14px; color: var(--muted); }
+  .arrow { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--tile); color: var(--head); font: 700 20px 'Figtree', sans-serif; cursor: pointer; }
+  .arrow:disabled { opacity: .35; }
+  .shift { display: flex; align-items: center; gap: 12px; background: var(--jobtile); border-radius: 16px; padding: 13px 16px; margin-bottom: 8px; }
+  .shift .what { flex: 1; min-width: 0; }
+  .shift .what b { display: block; font-weight: 600; color: var(--ink); }
+  .shift .what span { font-size: 14px; color: var(--muted); }
+  .shift .hrs { font-weight: 700; color: var(--ink); white-space: nowrap; }
+  .shift .hrs.warn { color: var(--red); font-weight: 600; font-size: 14px; }
+  .shift .hrs.on { color: var(--green); font-weight: 600; font-size: 14px; }
+  .total { display: flex; justify-content: space-between; align-items: baseline; background: var(--clockbg); color: #fff; border-radius: 18px; padding: 16px 18px; margin-top: 16px; }
+  .total b { font-family: 'Literata', Georgia, serif; font-size: 28px; font-weight: 500; }
+  .empty { text-align: center; color: var(--muted); padding: 26px 0 10px; }
+  .fine { color: var(--muted); font-size: 14px; text-align: center; margin: 14px 0 0; }
+
   .loading { text-align: center; color: var(--muted); padding: 50px 0; }
   .spinner { width: 30px; height: 30px; border: 3px solid var(--line); border-top-color: var(--sel); border-radius: 50%; margin: 0 auto 12px; animation: spin .8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -144,6 +163,7 @@
       <div class="me">
         <div class="av" id="meAv"></div>
         <div class="who"><b id="meName"></b><span class="chip" id="status">Checking…</span></div>
+        <button class="link" id="hoursBtn">My hours</button>
         <button class="link" id="notYou">Switch</button>
       </div>
     </div>
@@ -159,6 +179,30 @@
       <button class="btn primary" id="inBtn">Clock In</button>
       <button class="btn soft" id="outBtn">Clock Out</button>
     </div>
+  </section>
+
+  <section id="hours" class="hidden">
+    <div class="panel">
+      <div class="me">
+        <div class="who"><h1>My hours</h1><span class="chip" id="hoursWho"></span></div>
+        <button class="link" id="hoursBack">Back</button>
+      </div>
+      <div id="myPinWrap" class="hidden">
+        <p class="sub" style="margin-top:14px">Enter your personal PIN. Only you can see your hours.</p>
+        <input type="text" id="myPinIn" inputmode="numeric" autocomplete="off" placeholder="• • • •" class="gap" style="font-size:24px;letter-spacing:8px;text-align:center">
+        <button class="btn primary full gap" id="myPinBtn">Show my hours</button>
+        <div class="err hidden" id="myPinErr"></div>
+      </div>
+      <div id="weekWrap" class="hidden">
+        <div class="weeknav">
+          <button class="arrow" id="wkPrev" aria-label="Previous week">‹</button>
+          <div class="lbl"><b id="wkLabel"></b><span id="wkRange"></span></div>
+          <button class="arrow" id="wkNext" aria-label="Next week">›</button>
+        </div>
+      </div>
+    </div>
+    <div id="weekBody"></div>
+    <p class="fine hidden" id="weekFine">These are your punches. Brady checks them before payday, so tell him if something looks off. <button class="link" id="myLock">Lock</button></p>
   </section>
 
   <section id="done" class="hidden">
@@ -182,7 +226,7 @@
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const store = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
   const recall = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-  const show = id => { ['loading', 'pin', 'who', 'main', 'done'].forEach(s => $(s).classList.toggle('hidden', s !== id)); window.scrollTo(0, 0); };
+  const show = id => { ['loading', 'pin', 'who', 'main', 'hours', 'done'].forEach(s => $(s).classList.toggle('hidden', s !== id)); window.scrollTo(0, 0); };
   const initial = n => (n || '?').trim().charAt(0).toUpperCase();
   let PIN = recall('pp_pin');
   let PASS = recall('pp_pass');
@@ -207,9 +251,10 @@
     fetch(url, opts).then(r => r.json()).then(d => {
       if (d.pass) { PASS = d.pass; store('pp_pass', PASS); PIN = null; store('pp_pin', null); }
       if (d.ok) return ok(d);
-      if (d.locked) return askPin(d.error);
+      if (d.locked && action !== 'hours') return askPin(d.error);
       if (d.pin) { PIN = PASS = null; store('pp_pin', null); store('pp_pass', null); return askPin(d.error); }
-      fail(new Error(d.error || 'Something went wrong.'));
+      const er = new Error(d.error || 'Something went wrong.'); er.mypin = d.mypin; er.locked = d.locked;
+      fail(er);
     }).catch(() => fail(new Error('No connection. Check your signal and try again.')));
   }
 
@@ -234,7 +279,7 @@
   }
 
   function pick(name) {
-    S.me = name; S.job = null; store('pp_name', name);
+    S.me = name; S.job = null; S.last = undefined; S.confirm = null; store('pp_name', name);
     $('meName').textContent = name; $('meAv').textContent = initial(name);
     $('note').value = ''; $('otherJob').value = '';
     $('noteWrap').classList.add('hidden'); $('noteBtn').classList.remove('hidden');
@@ -242,7 +287,7 @@
     const st = $('status'); st.className = 'chip'; st.innerHTML = '<i></i>Checking…';
     show('main');
     api('last', { name }, d => {
-      const lp = d.last;
+      const lp = d.last; S.last = lp || null;
       if (!lp) { st.innerHTML = '<i></i>No punches yet'; return; }
       const on = /^in$/i.test(lp.punch);
       st.className = 'chip' + (on && lp.today ? ' on' : '');
@@ -259,7 +304,7 @@
   }
 
   function selectJob(j) {
-    S.job = j;
+    S.job = j; S.confirm = null;
     document.querySelectorAll('.job').forEach(b => b.classList.toggle('sel', b.dataset.job === j));
     $('otherWrap').classList.toggle('hidden', j !== OTHER);
     if (j === OTHER) $('otherJob').focus();
@@ -275,15 +320,70 @@
     if (S.busy) return;
     const job = S.job === OTHER ? $('otherJob').value.trim() : S.job;
     if (!job) return showErr(S.job === OTHER ? 'Type the job name.' : 'Pick a job first.');
+    // Ask once before a second In, or an Out without an In today.
+    const lp = S.last, onNow = lp && lp.today && /^in$/i.test(lp.punch);
+    if (lp !== undefined && S.confirm !== type) {
+      if (type === 'In' && onNow) { S.confirm = type; return showErr('You’ve been clocked in since ' + lp.time + (lp.job ? ' (' + lp.job + ')' : '') + '. Tap Clock In again to punch in anyway.'); }
+      if (type === 'Out' && !onNow) { S.confirm = type; return showErr((lp && lp.today ? 'You already clocked out at ' + lp.time + '.' : 'You haven’t clocked in today.') + ' Tap Clock Out again to punch out anyway.'); }
+    }
+    S.confirm = null;
     S.busy = true; $('inBtn').disabled = $('outBtn').disabled = true;
     const btn = type === 'In' ? $('inBtn') : $('outBtn'); const label = btn.textContent; btn.textContent = 'Saving…';
     const done = () => { S.busy = false; $('inBtn').disabled = $('outBtn').disabled = false; btn.textContent = label; };
     api('punch', { name: S.me, punch: type, job, note: $('note').value.trim() }, d => {
       done(); const r = d.result;
+      S.last = { punch: r.punch, job: r.job, time: r.time, today: true };
       $('doneTitle').textContent = /^in$/i.test(r.punch) ? 'You’re clocked in' : 'You’re clocked out';
       $('doneTime').textContent = r.time; $('doneDate').textContent = r.date; $('doneJob').textContent = r.job;
       show('done');
     }, e => { done(); showErr('That punch didn’t save. ' + e.message); });
+  }
+
+  // ---- My hours ----
+  const myKey = () => 'pp_mypass:' + S.me;
+  function openHours() {
+    S.week = 0; $('hoursWho').textContent = S.me;
+    $('weekBody').innerHTML = ''; $('weekFine').classList.add('hidden');
+    show('hours');
+    if (recall(myKey())) loadWeek(); else askMyPin();
+  }
+  function askMyPin(msg) {
+    $('weekWrap').classList.add('hidden'); $('weekBody').innerHTML = ''; $('weekFine').classList.add('hidden');
+    $('myPinWrap').classList.remove('hidden'); $('myPinIn').value = '';
+    $('myPinErr').textContent = msg || ''; $('myPinErr').classList.toggle('hidden', !msg);
+  }
+  function loadWeek(myPin) {
+    const p = { name: S.me, week: S.week };
+    if (myPin) p.mypin = myPin; else p.mypass = recall(myKey());
+    $('weekBody').innerHTML = '<div class="loading"><div class="spinner"></div>Loading…</div>';
+    api('hours', p, d => {
+      if (d.mypass) store(myKey(), d.mypass);
+      $('myPinWrap').classList.add('hidden'); $('weekWrap').classList.remove('hidden');
+      renderWeek(d.hours);
+    }, e => {
+      if (e.mypin || e.locked) { store(myKey(), null); return askMyPin(e.message); }
+      $('weekBody').innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+    });
+  }
+  function renderWeek(h) {
+    $('wkLabel').textContent = h.label; $('wkRange').textContent = h.range;
+    $('wkNext').disabled = h.week >= 0; $('wkPrev').disabled = h.week <= -8;
+    const num = n => (Math.round(n * 100) / 100).toString();
+    let html = '';
+    if (!h.days.length) html = '<div class="empty">No punches this week.</div>';
+    h.days.forEach(day => {
+      html += '<h2>' + esc(day.label) + '</h2>';
+      day.shifts.forEach(s => {
+        const when = (s.timeIn || '?') + ' – ' + (s.timeOut || (s.open ? 'now' : '?'));
+        const right = s.hours != null ? '<span class="hrs">' + num(s.hours) + ' hrs</span>'
+          : s.open ? '<span class="hrs on">Clocked in</span>'
+          : '<span class="hrs warn">' + (s.timeIn ? 'No Out' : 'No In') + '</span>';
+        html += '<div class="shift"><div class="what"><b>' + esc(s.job || 'Job') + '</b><span>' + esc(when) + '</span></div>' + right + '</div>';
+      });
+    });
+    html += '<div class="total"><span>Week total</span><b>' + num(h.total) + ' hrs</b></div>';
+    $('weekBody').innerHTML = html;
+    $('weekFine').classList.remove('hidden');
   }
 
   function showErr(m) { $('err').textContent = m; $('err').classList.remove('hidden'); }
@@ -298,6 +398,13 @@
   $('inBtn').onclick = () => punch('In');
   $('outBtn').onclick = () => punch('Out');
   $('doneBtn').onclick = () => pick(S.me);
+  $('hoursBtn').onclick = openHours;
+  $('hoursBack').onclick = () => show('main');
+  $('myPinBtn').onclick = () => { const v = $('myPinIn').value.trim(); if (v) loadWeek(v); };
+  $('myPinIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('myPinBtn').click(); });
+  $('wkPrev').onclick = () => { S.week--; loadWeek(); };
+  $('wkNext').onclick = () => { if (S.week < 0) { S.week++; loadWeek(); } };
+  $('myLock').onclick = () => { store(myKey(), null); show('main'); };
   $('pinBtn').onclick = () => { const v = $('pinIn').value.trim(); if (!v) return; PIN = v; store('pp_pin', v); PASS = null; store('pp_pass', null); start(); };
   $('pinIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('pinBtn').click(); });
   if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js'); } catch (e) {} }
