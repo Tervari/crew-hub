@@ -70,6 +70,7 @@
   .job { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; cursor: pointer;
     font: 600 17px 'Figtree', sans-serif; color: var(--ink); background: var(--jobtile); border: 2px solid transparent; border-radius: 16px; padding: 15px 16px; }
   .job .dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--lav); flex: none; position: relative; }
+  .job .tag { margin-left: auto; font: 600 13px 'Figtree', sans-serif; color: var(--muted); }
   .job.sel { border-color: var(--sel); background: var(--jobsel); }
   .job.sel .dot { background: var(--sel); border-color: var(--sel); }
   .job.sel .dot::after { content: ''; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
@@ -295,7 +296,7 @@
     if (!PASS && !PIN) return askPin();
     show('loading');
     api('setup', {}, d => {
-      S.people = d.people; S.jobs = d.jobs;
+      S.people = d.people; S.jobs = d.jobs; S.today = d.today || {};
       $('names').innerHTML = S.people.map(p => '<button data-name="' + esc(p) + '"><span class="av">' + esc(initial(p)) + '</span>' + esc(p) + '</button>').join('');
       const saved = recall('pp_name');
       if (saved && S.people.includes(saved)) pick(saved); else show('who');
@@ -321,8 +322,8 @@
   }
 
   function renderJobs() {
-    const list = S.jobs[S.me] || [];
-    $('jobs').innerHTML = list.map(j => '<button class="job" data-job="' + esc(j) + '"><span class="dot"></span>' + esc(j) + '</button>').join('')
+    const list = S.jobs[S.me] || [], today = (S.today && S.today[S.me]) || [];
+    $('jobs').innerHTML = list.map(j => '<button class="job" data-job="' + esc(j) + '"><span class="dot"></span>' + esc(j) + (today.includes(j) ? '<span class="tag">Today</span>' : '') + '</button>').join('')
       + '<button class="job" data-job="' + OTHER + '"><span class="dot"></span>Other job…</button>';
     $('otherWrap').classList.add('hidden');
   }
