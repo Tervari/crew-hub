@@ -277,7 +277,7 @@
       if (d.pass) { PASS = d.pass; store('pp_pass', PASS); PIN = null; store('pp_pin', null); }
       if (d.ok) return ok(d);
       if (d.locked && action !== 'hours') return askPin(d.error);
-      if (d.pin) { PIN = PASS = null; store('pp_pin', null); store('pp_pass', null); return askPin(d.error); }
+      if (d.pin) { PIN = PASS = null; store('pp_pin', null); store('pp_pass', null); store('pp_setup', null); return askPin(d.error); }
       const er = new Error(d.error || 'Something went wrong.'); er.mypin = d.mypin; er.locked = d.locked;
       fail(er);
     }).catch(() => fail(new Error('No connection. Check your signal and try again.')));
@@ -294,13 +294,32 @@
 
   function start() {
     if (!PASS && !PIN) return askPin();
-    show('loading');
+    // Show the last list this phone saw right away, then refresh it quietly.
+    let cached = null;
+    try { cached = JSON.parse(recall('pp_setup') || 'null'); } catch (e) {}
+    if (cached && cached.people) {
+      if (cached.day !== new Date().toDateString()) cached.today = {};
+      applySetup(cached); enter();
+    } else show('loading');
     api('setup', {}, d => {
-      S.people = d.people; S.jobs = d.jobs; S.today = d.today || {};
-      $('names').innerHTML = S.people.map(p => '<button data-name="' + esc(p) + '"><span class="av">' + esc(initial(p)) + '</span>' + esc(p) + '</button>').join('');
-      const saved = recall('pp_name');
-      if (saved && S.people.includes(saved)) pick(saved); else show('who');
-    }, e => { $('loading').innerHTML = 'Could not load. ' + esc(e.message) + '<br><br><button class="btn primary" onclick="location.reload()">Try again</button>'; show('loading'); });
+      store('pp_setup', JSON.stringify({ people: d.people, jobs: d.jobs, today: d.today || {}, day: new Date().toDateString() }));
+      applySetup(d);
+      if (!cached) return enter();
+      if (S.me && !$('main').classList.contains('hidden') && S.job !== OTHER) { const j = S.job; renderJobs(); if (j && (S.jobs[S.me] || []).includes(j)) selectJob(j); }
+    }, e => {
+      if (cached) return;
+      $('loading').innerHTML = 'Could not load. ' + esc(e.message) + '<br><br><button class="btn primary" onclick="location.reload()">Try again</button>'; show('loading');
+    });
+  }
+
+  function applySetup(d) {
+    S.people = d.people; S.jobs = d.jobs; S.today = d.today || {};
+    $('names').innerHTML = S.people.map(p => '<button data-name="' + esc(p) + '"><span class="av">' + esc(initial(p)) + '</span>' + esc(p) + '</button>').join('');
+  }
+
+  function enter() {
+    const saved = recall('pp_name');
+    if (saved && S.people.includes(saved)) pick(saved); else show('who');
   }
 
   function pick(name) {
