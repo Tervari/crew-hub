@@ -280,13 +280,14 @@
       if (d.pin) { PIN = PASS = null; store('pp_pin', null); store('pp_pass', null); store('pp_setup', null); return askPin(d.error); }
       const er = new Error(d.error || 'Something went wrong.'); er.mypin = d.mypin; er.locked = d.locked;
       fail(er);
-    }).catch(() => fail(new Error('No connection. Check your signal and try again.')));
+    }).catch(() => { const er = new Error('No connection. Check your signal and try again.'); er.unknown = true; fail(er); });
   }
 
   // This phone's own pass once it has one, otherwise the PIN that was typed.
   function cred() { return PASS ? { pass: PASS } : { pin: PIN }; }
 
   function askPin(msg) {
+    if (S.unbusy) S.unbusy();
     $('pinIn').value = '';
     $('pinErr').textContent = msg || ''; $('pinErr').classList.toggle('hidden', !msg);
     show('pin');
@@ -369,19 +370,47 @@
     if (lp !== undefined && S.confirm !== type) {
       if (type === 'In' && onNow) { S.confirm = type; return showErr('You’ve been clocked in since ' + lp.time + (lp.job ? ' (' + lp.job + ')' : '') + '. Tap Clock In again to punch in anyway.'); }
       if (type === 'Out' && !onNow) { S.confirm = type; return showErr((lp && lp.today ? 'You already clocked out at ' + lp.time + '.' : 'You haven’t clocked in today.') + ' Tap Clock Out again to punch out anyway.'); }
+      if (type === 'Out' && onNow) {
+        const mins = minsSince(lp.time);
+        if (mins !== null && mins < 2) { S.confirm = type; return showErr('You clocked in ' + (mins < 1 ? 'less than a minute' : '1 minute') + ' ago. Tap Clock Out again to clock out anyway.'); }
+        if (lp.job && !same(lp.job, job)) { S.confirm = type; return showErr('You clocked in on ' + lp.job + '. Tap Clock Out again to clock out of ' + job + ' anyway.'); }
+      }
     }
     S.confirm = null;
     S.busy = true; $('inBtn').disabled = $('outBtn').disabled = true;
     const btn = type === 'In' ? $('inBtn') : $('outBtn'); const label = btn.textContent; btn.textContent = 'Saving…';
-    const done = () => { S.busy = false; $('inBtn').disabled = $('outBtn').disabled = false; btn.textContent = label; };
-    api('punch', { name: S.me, punch: type, job, note: $('note').value.trim() }, d => {
-      done(); const r = d.result;
+    const done = () => { S.busy = false; S.unbusy = null; $('inBtn').disabled = $('outBtn').disabled = false; btn.textContent = label; };
+    S.unbusy = done;
+    const showDone = r => {
       S.last = { punch: r.punch, job: r.job, time: r.time, today: true };
       $('doneTitle').textContent = /^in$/i.test(r.punch) ? 'You’re clocked in' : 'You’re clocked out';
       $('doneTime').textContent = r.time; $('doneDate').textContent = r.date; $('doneJob').textContent = r.job;
       show('done');
-    }, e => { done(); showErr('That punch didn’t save. ' + e.message); });
+    };
+    const who = S.me;
+    api('punch', { name: who, punch: type, job, note: $('note').value.trim() }, d => { done(); showDone(d.result); }, e => {
+      if (!e.unknown) { done(); return showErr('That punch didn’t save. ' + e.message); }
+      // The reply was lost, so the punch may have saved anyway. Check before saying it failed.
+      btn.textContent = 'Checking…';
+      api('last', { name: who }, d => {
+        done(); const lp2 = d.last, m = lp2 && lp2.today ? minsSince(lp2.time) : null;
+        if (lp2 && lp2.today && lp2.punch.toLowerCase() === type.toLowerCase() && same(lp2.job, job) && m !== null && m <= 5) {
+          return showDone({ punch: lp2.punch, job: lp2.job, time: lp2.time, date: new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }) });
+        }
+        showErr('That punch didn’t save. Check your signal and try again.');
+      }, () => { done(); showErr('Couldn’t confirm that punch saved. Check your status line when you have signal before punching again.'); });
+    });
   }
+
+  // Minutes since a "3:41 PM" time earlier today, or null if it can't be read.
+  function minsSince(t) {
+    const m = /^(\d{1,2}):(\d{2})\s*([AP]M)$/i.exec(String(t || '').trim());
+    if (!m) return null;
+    const h = (Number(m[1]) % 12) + (/p/i.test(m[3]) ? 12 : 0), now = new Date();
+    const diff = now.getHours() * 60 + now.getMinutes() - (h * 60 + Number(m[2]));
+    return diff >= 0 ? diff : null;
+  }
+  function same(a, b) { return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase(); }
 
   // ---- My hours ----
   const myKey = () => 'pp_mypass:' + S.me;
