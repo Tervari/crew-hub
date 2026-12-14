@@ -448,7 +448,9 @@
         html += '<h2>' + esc(day.label) + (day.today ? ' <span style="font-weight:500">· Today</span>' : '') + '</h2>';
         day.jobs.forEach(j => {
           const pin = /^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/.test(j.address || '');
-          const maps = j.address ? '<a href="https://maps.google.com/?q=' + encodeURIComponent(j.address) + '" target="_blank" rel="noopener">' + (pin ? 'Open in Maps' : esc(j.address)) + '</a>' : '';
+          const link = /^https:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|(www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)\//i.test(j.address || '');
+          const href = link ? j.address : 'https://maps.google.com/?q=' + encodeURIComponent(j.address || '');
+          const maps = j.address ? '<a href="' + esc(href) + '" target="_blank" rel="noopener">' + (pin || link ? 'Open in Maps' : esc(j.address)) + '</a>' : '';
           html += '<div class="shift"><div class="what"><b>' + esc(j.job) + '</b><span>' + esc(j.time) + '</span>'
             + (j.with.length ? '<span class="with">With ' + esc(j.with.join(', ')) + '</span>' : '')
             + (j.note ? '<span class="with">' + esc(j.note) + '</span>' : '') + maps + '</div></div>';
