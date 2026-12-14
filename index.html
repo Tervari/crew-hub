@@ -77,6 +77,12 @@
   input[type=text], textarea { width: 100%; font: 500 17px 'Figtree', sans-serif; color: var(--ink); border: 2px solid var(--line);
     border-radius: 16px; padding: 14px 16px; background: var(--field); outline: none; }
   input:focus, textarea:focus { border-color: var(--sel); }
+  .pinbox { position: relative; display: block; padding: 10px 0 6px; cursor: text; }
+  .pinbox input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; border: 0; caret-color: transparent; }
+  .slots { display: flex; justify-content: center; gap: 12px; }
+  .slots i { width: 30px; height: 40px; border-bottom: 3px solid var(--line); display: flex; align-items: center; justify-content: center; }
+  .slots i.on::after { content: ''; width: 13px; height: 13px; border-radius: 50%; background: var(--ink); }
+  .pinbox:focus-within .slots i.cur { border-color: var(--sel); }
   textarea { resize: vertical; min-height: 76px; }
   .gap { margin-top: 10px; }
 
@@ -149,9 +155,12 @@
 
   <section id="pin" class="hidden">
     <div class="panel">
-      <h1>Crew PIN</h1>
-      <p class="sub">Enter it once. This phone will remember it.</p>
-      <input type="text" id="pinIn" inputmode="numeric" autocomplete="off" placeholder="• • • • • •" class="gap" style="font-size:24px;letter-spacing:8px;text-align:center">
+      <h1>Your PIN</h1>
+      <p class="sub">Enter your 6-digit PIN. This phone will remember you.</p>
+      <label class="pinbox gap" for="pinIn">
+        <input type="password" id="pinIn" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" aria-label="Your 6-digit PIN">
+        <span class="slots" id="pinSlots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+      </label>
       <button class="btn primary full gap" id="pinBtn">Continue</button>
       <div class="err hidden" id="pinErr" role="alert"></div>
     </div>
@@ -162,6 +171,7 @@
       <h1>Who's punching?</h1>
       <p class="sub">This phone will remember you.</p>
       <div class="names" id="names"></div>
+      <button class="link" id="signOut" style="margin-top:16px">Sign out</button>
     </div>
   </section>
 
@@ -196,12 +206,6 @@
         <div class="who"><h1>My hours</h1><span class="chip" id="hoursWho"></span></div>
         <button class="link" id="hoursBack">Back</button>
       </div>
-      <div id="myPinWrap" class="hidden">
-        <p class="sub" style="margin-top:14px">Enter your personal PIN. Only you can see your hours.</p>
-        <input type="text" id="myPinIn" inputmode="numeric" autocomplete="off" placeholder="• • • •" class="gap" style="font-size:24px;letter-spacing:8px;text-align:center">
-        <button class="btn primary full gap" id="myPinBtn">Show my hours</button>
-        <div class="err hidden" id="myPinErr" role="alert"></div>
-      </div>
       <div id="weekWrap" class="hidden">
         <div class="weeknav">
           <button class="arrow" id="wkPrev" aria-label="Previous week">‹</button>
@@ -211,7 +215,7 @@
       </div>
     </div>
     <div id="weekBody"></div>
-    <p class="fine hidden" id="weekFine">These are your punches. Brady checks them before payday, so tell him if something looks off. <button class="link" id="myLock">Lock</button></p>
+    <p class="fine hidden" id="weekFine">These are your punches. Brady checks them before payday, so tell him if something looks off.</p>
   </section>
 
   <section id="sched" class="hidden">
@@ -237,6 +241,7 @@
       <div class="big" id="doneTime"></div>
       <p id="doneDate"></p>
       <span class="job-name" id="doneJob"></span>
+      <p class="fine" id="doneId" style="margin-top:12px"></p>
       <button class="btn primary full" id="doneBtn" style="margin-top:22px">Done</button>
     </div>
   </section>
@@ -253,8 +258,15 @@
   const recall = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const show = id => { ['loading', 'pin', 'who', 'main', 'hours', 'sched', 'done'].forEach(s => $(s).classList.toggle('hidden', s !== id)); window.scrollTo(0, 0); };
   const initial = n => (n || '?').trim().charAt(0).toUpperCase();
-  let PIN = recall('pp_pin');
-  let PASS = recall('pp_pass');
+  // Sign-in: the phone keeps the signed-in person's own pass (never the PIN itself).
+  ['pp_pin', 'pp_pass'].forEach(k => store(k, null));            // old shared crew PIN / crew pass
+  let PIN = null;
+  let ME = recall('pp_me');
+  let PASS = ME ? recall('pp_mepass') : null;
+  if (!PASS) {                                                     // someone who unlocked My hours here before is already signed in
+    const n = recall('pp_name'), mp = n && recall('pp_mypass:' + n);
+    if (mp) { ME = n; PASS = mp; store('pp_me', ME); store('pp_mepass', PASS); }
+  }
 
   function tick() {
     const d = new Date();
@@ -274,23 +286,36 @@
       opts = { method: 'GET' };
     }
     fetch(url, opts).then(r => r.json()).then(d => {
-      if (d.pass) { PASS = d.pass; store('pp_pass', PASS); PIN = null; store('pp_pin', null); }
+      if (d.pass && d.me) { PASS = d.pass; ME = d.me; PIN = null; store('pp_mepass', PASS); store('pp_me', ME); }
       if (d.ok) return ok(d);
-      if (d.locked && action !== 'hours') return askPin(d.error);
-      if (d.pin) { PIN = PASS = null; store('pp_pin', null); store('pp_pass', null); store('pp_setup', null); return askPin(d.error); }
-      const er = new Error(d.error || 'Something went wrong.'); er.mypin = d.mypin; er.locked = d.locked;
+      if (d.locked) { PIN = null; return askPin(d.error); }
+      if (d.pin) { forget(); return askPin(d.error); }
+      const er = new Error(d.error || 'Something went wrong.'); er.locked = d.locked;
       fail(er);
     }).catch(() => { const er = new Error('No connection. Check your signal and try again.'); er.unknown = true; fail(er); });
   }
 
   // This phone's own pass once it has one, otherwise the PIN that was typed.
-  function cred() { return PASS ? { pass: PASS } : { pin: PIN }; }
+  function cred() { return PASS ? { me: ME, pass: PASS } : { pin: PIN }; }
+  function forget() {
+    PIN = PASS = ME = null; S.me = null; S.manager = false;
+    ['pp_mepass', 'pp_me', 'pp_setup', 'pp_name'].forEach(k => store(k, null));
+    Object.keys(localStorage).filter(k => k.indexOf('pp_mypass:') === 0).forEach(k => store(k, null));
+  }
+  function signOut() { forget(); askPin(); }
 
   function askPin(msg) {
     if (S.unbusy) S.unbusy();
-    $('pinIn').value = '';
+    $('pinIn').value = ''; slots();
     $('pinErr').textContent = msg || ''; $('pinErr').classList.toggle('hidden', !msg);
-    show('pin');
+    show('pin'); setTimeout(() => $('pinIn').focus(), 50);
+  }
+  // Six blanks that fill with a dot per digit.
+  function slots() {
+    const v = $('pinIn').value.replace(/\D/g, '').slice(0, 6);
+    if ($('pinIn').value !== v) $('pinIn').value = v;
+    [...$('pinSlots').children].forEach((el, i) => { el.classList.toggle('on', i < v.length); el.classList.toggle('cur', i === Math.min(v.length, 5)); });
+    return v;
   }
 
   function start() {
@@ -298,12 +323,13 @@
     // Show the last list this phone saw right away, then refresh it quietly.
     let cached = null;
     try { cached = JSON.parse(recall('pp_setup') || 'null'); } catch (e) {}
+    if (cached && (!cached.me || cached.me !== ME)) cached = null;   // only this person's own list
     if (cached && cached.people) {
       if (cached.day !== new Date().toDateString()) cached.today = {};
       applySetup(cached); enter();
     } else show('loading');
     api('setup', {}, d => {
-      store('pp_setup', JSON.stringify({ people: d.people, jobs: d.jobs, today: d.today || {}, day: new Date().toDateString() }));
+      store('pp_setup', JSON.stringify({ me: d.me, manager: !!d.manager, people: d.people, jobs: d.jobs, today: d.today || {}, day: new Date().toDateString() }));
       applySetup(d);
       if (!cached) return enter();
       if (S.me && !$('main').classList.contains('hidden') && S.job !== OTHER) { const j = S.job; renderJobs(); if (j && (S.jobs[S.me] || []).includes(j)) selectJob(j); }
@@ -314,11 +340,14 @@
   }
 
   function applySetup(d) {
-    S.people = d.people; S.jobs = d.jobs; S.today = d.today || {};
+    S.people = d.people; S.jobs = d.jobs; S.today = d.today || {}; S.manager = !!d.manager;
+    if (d.me) ME = d.me;
+    $('notYou').textContent = S.manager ? 'Switch' : 'Sign out';
     $('names').innerHTML = S.people.map(p => '<button data-name="' + esc(p) + '"><span class="av">' + esc(initial(p)) + '</span>' + esc(p) + '</button>').join('');
   }
 
   function enter() {
+    if (!S.manager) return pick(ME);
     const saved = recall('pp_name');
     if (saved && S.people.includes(saved)) pick(saved); else show('who');
   }
@@ -332,13 +361,14 @@
     const st = $('status'); st.className = 'chip'; st.innerHTML = '<i></i>Checking…';
     show('main');
     api('last', { name }, d => {
+      if (S.me !== name) return;                 // a late reply for someone else
       const lp = d.last; S.last = lp || null;
       if (!lp) { st.innerHTML = '<i></i>No punches yet'; return; }
       const on = /^in$/i.test(lp.punch);
       st.className = 'chip' + (on && lp.today ? ' on' : '');
       st.innerHTML = '<i></i>' + (on && lp.today ? 'Clocked in ' + esc(lp.time) : 'Last: ' + (on ? 'In ' : 'Out ') + esc(lp.time) + ' ' + esc(lp.when)) + (lp.job ? ' · ' + esc(lp.job) : '');
       if (on && lp.today) { if ((S.jobs[S.me] || []).includes(lp.job)) selectJob(lp.job); suggest('out'); }
-    }, () => { st.innerHTML = '<i></i>Couldn’t check last punch'; });
+    }, () => { if (S.me === name) st.innerHTML = '<i></i>Couldn’t check last punch'; });
   }
 
   function renderJobs() {
@@ -381,15 +411,23 @@
     const btn = type === 'In' ? $('inBtn') : $('outBtn'); const label = btn.textContent; btn.textContent = 'Saving…';
     const done = () => { S.busy = false; S.unbusy = null; $('inBtn').disabled = $('outBtn').disabled = false; btn.textContent = label; };
     S.unbusy = done;
+    // One id per deliberate punch. If the last try ended unsure, the same punch keeps its id,
+    // so the server can tell it's a retry and never saves it twice.
+    const pend = S.pending;
+    const pid = pend && pend.who === S.me && pend.type === type && pend.job === job ? pend.pid
+      : Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    S.pending = { pid, who: S.me, type, job };
     const showDone = r => {
+      S.pending = null;
       S.last = { punch: r.punch, job: r.job, time: r.time, today: true };
+      $('doneId').textContent = r.id ? 'Receipt ' + r.id : '';
       $('doneTitle').textContent = /^in$/i.test(r.punch) ? 'You’re clocked in' : 'You’re clocked out';
       $('doneTime').textContent = r.time; $('doneDate').textContent = r.date; $('doneJob').textContent = r.job;
       show('done');
     };
     const who = S.me;
-    api('punch', { name: who, punch: type, job, note: $('note').value.trim() }, d => { done(); showDone(d.result); }, e => {
-      if (!e.unknown) { done(); return showErr('That punch didn’t save. ' + e.message); }
+    api('punch', { name: who, punch: type, job, note: $('note').value.trim(), pid }, d => { done(); showDone(d.result); }, e => {
+      if (!e.unknown) { done(); S.pending = null; return showErr('That punch didn’t save. ' + e.message); }
       // The reply was lost, so the punch may have saved anyway. Check before saying it failed.
       btn.textContent = 'Checking…';
       api('last', { name: who }, d => {
@@ -397,6 +435,7 @@
         if (lp2 && lp2.today && lp2.punch.toLowerCase() === type.toLowerCase() && same(lp2.job, job) && m !== null && m <= 5) {
           return showDone({ punch: lp2.punch, job: lp2.job, time: lp2.time, date: new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }) });
         }
+        S.pending = null;
         showErr('That punch didn’t save. Check your signal and try again.');
       }, () => { done(); showErr('Couldn’t confirm that punch saved. Check your status line when you have signal before punching again.'); });
     });
@@ -413,28 +452,20 @@
   function same(a, b) { return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase(); }
 
   // ---- My hours ----
-  const myKey = () => 'pp_mypass:' + S.me;
   function openHours() {
     S.week = 0; $('hoursWho').textContent = S.me;
     $('weekBody').innerHTML = ''; $('weekFine').classList.add('hidden');
-    show('hours');
-    if (recall(myKey())) loadWeek(); else askMyPin();
+    $('weekWrap').classList.remove('hidden');
+    show('hours'); loadWeek();
   }
-  function askMyPin(msg) {
-    $('weekWrap').classList.add('hidden'); $('weekBody').innerHTML = ''; $('weekFine').classList.add('hidden');
-    $('myPinWrap').classList.remove('hidden'); $('myPinIn').value = '';
-    $('myPinErr').textContent = msg || ''; $('myPinErr').classList.toggle('hidden', !msg);
-  }
-  function loadWeek(myPin) {
-    const p = { name: S.me, week: S.week };
-    if (myPin) p.mypin = myPin; else p.mypass = recall(myKey());
+  function loadWeek() {
+    const who = S.me, wk = S.week;
     $('weekBody').innerHTML = '<div class="loading"><div class="spinner"></div>Loading…</div>';
-    api('hours', p, d => {
-      if (d.mypass) store(myKey(), d.mypass);
-      $('myPinWrap').classList.add('hidden'); $('weekWrap').classList.remove('hidden');
+    api('hours', { name: who, week: wk }, d => {
+      if (S.me !== who || S.week !== wk) return;  // a late reply for another person or week
       renderWeek(d.hours);
     }, e => {
-      if (e.mypin || e.locked) { store(myKey(), null); return askMyPin(e.message); }
+      if (S.me !== who || S.week !== wk) return;
       $('weekBody').innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
     });
   }
@@ -468,7 +499,9 @@
     $('scLabel').textContent = S.sweek ? 'Next week' : 'This week'; $('scRange').textContent = '';
     $('schedFine').classList.add('hidden');
     $('schedBody').innerHTML = '<div class="loading"><div class="spinner"></div>Loading…</div>';
-    api('schedule', { name: S.me, week: S.sweek }, d => {
+    const who = S.me, wk = S.sweek;
+    api('schedule', { name: who, week: wk }, d => {
+      if (S.me !== who || S.sweek !== wk) return;  // a late reply for another person or week
       const sc = d.schedule;
       $('scLabel').textContent = sc.label; $('scRange').textContent = sc.range;
       let html = '';
@@ -487,7 +520,7 @@
       });
       $('schedBody').innerHTML = html;
       $('schedFine').classList.remove('hidden');
-    }, e => { $('schedBody').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+    }, e => { if (S.me === who && S.sweek === wk) $('schedBody').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
   }
 
   function showErr(m) { $('err').textContent = m; $('err').classList.remove('hidden'); }
@@ -497,7 +530,8 @@
     const n = e.target.closest('[data-name]'); if (n) return pick(n.dataset.name);
     const j = e.target.closest('[data-job]'); if (j) return selectJob(j.dataset.job);
   });
-  $('notYou').onclick = () => { store('pp_name', null); S.me = null; show('who'); };
+  $('notYou').onclick = () => { if (!S.manager) return signOut(); store('pp_name', null); S.me = null; show('who'); };
+  $('signOut').onclick = signOut;
   $('noteBtn').onclick = () => { $('noteWrap').classList.remove('hidden'); $('noteBtn').classList.add('hidden'); $('note').focus(); };
   $('inBtn').onclick = () => punch('In');
   $('outBtn').onclick = () => punch('Out');
@@ -508,12 +542,10 @@
   $('scPrev').onclick = () => { if (S.sweek > 0) { S.sweek--; loadSched(); } };
   $('scNext').onclick = () => { if (S.sweek < 1) { S.sweek++; loadSched(); } };
   $('hoursBack').onclick = () => show('main');
-  $('myPinBtn').onclick = () => { const v = $('myPinIn').value.trim(); if (v) loadWeek(v); };
-  $('myPinIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('myPinBtn').click(); });
   $('wkPrev').onclick = () => { S.week--; loadWeek(); };
   $('wkNext').onclick = () => { if (S.week < 0) { S.week++; loadWeek(); } };
-  $('myLock').onclick = () => { store(myKey(), null); show('main'); };
-  $('pinBtn').onclick = () => { const v = $('pinIn').value.trim(); if (!v) return; PIN = v; store('pp_pin', v); PASS = null; store('pp_pass', null); start(); };
+  $('pinBtn').onclick = () => { const v = slots(); if (v.length < 4) return; PIN = v; PASS = null; start(); };
+  $('pinIn').addEventListener('input', () => { if (slots().length === 6) $('pinBtn').click(); });
   $('pinIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('pinBtn').click(); });
   if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js'); } catch (e) {} }
 

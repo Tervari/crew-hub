@@ -1,8 +1,22 @@
 // Caches the app shell so it opens fast. Punches always go to the network.
-const C = 'crew-v21';
-const SHELL = ['./', 'index.html', 'config.js', 'logo.png', 'logo-dark.png', 'icon-192.png', 'manifest.webmanifest'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL))); self.skipWaiting(); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x))))); self.clients.claim(); });
+const C = 'crew-v22';
+const SHELL = ['config.js', 'logo.png', 'logo-dark.png', 'icon-192.png', 'manifest.webmanifest'];
+// A new version installs only if its page is a real app page (not an error or an
+// empty page from a half-finished publish); otherwise the phone keeps the old one.
+self.addEventListener('install', e => {
+  e.waitUntil((async () => {
+    const page = await fetch('index.html', { cache: 'no-store' });
+    const text = await page.clone().text();
+    if (!page.ok || text.length < 1000 || !/id="main"/.test(text)) throw new Error('New app page looks broken; keeping the current version.');
+    const c = await caches.open(C);
+    await c.put('index.html', page.clone());
+    await c.put('./', page);
+    await c.addAll(SHELL);
+  })());
+  self.skipWaiting();
+});
+// Remove only this app's older caches.
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C && x.indexOf('crew-') === 0).map(x => caches.delete(x))))); self.clients.claim(); });
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (u.origin !== location.origin || e.request.method !== 'GET') return;
