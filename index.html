@@ -131,6 +131,8 @@
   .total b { font-family: 'Literata', Georgia, serif; font-size: 28px; font-weight: 500; }
   .empty { text-align: center; color: var(--muted); padding: 26px 0 10px; }
   .fine { color: var(--muted); font-size: 14px; text-align: center; margin: 14px 0 0; }
+  .daytag { font-weight: 500; font-size: 14px; color: var(--muted); }
+  .daynote { color: var(--muted); font-size: 14px; margin: -4px 0 8px; }
 
   .loading { text-align: center; color: var(--muted); padding: 50px 0; }
   .spinner { width: 30px; height: 30px; border: 3px solid var(--line); border-top-color: var(--sel); border-radius: 50%; margin: 0 auto 12px; animation: spin .8s linear infinite; }
@@ -569,9 +571,14 @@
     let html = '';
     if (!h.days.length) html = '<div class="empty">No punches this week.</div>';
     h.days.forEach(day => {
-      html += '<h2>' + esc(day.label) + (day.from ? ' <span style="font-weight:500">· from ' + esc(day.from) + '’s punches</span>' : '') + '</h2>';
+      // Dec 15: the server says where each day's hours come from (older servers don't).
+      const tag = day.source === 'sheet' ? 'time sheet' : day.source === 'punches' ? 'punches' : '';
+      const from = day.from ? 'from ' + esc(day.from) + (day.source === 'sheet' ? '' : '’s punches') : '';
+      const bits = [tag, from].filter(Boolean).join(' · ');
+      html += '<h2>' + esc(day.label) + (bits ? ' <span class="daytag">· ' + bits + '</span>' : '') + '</h2>';
+      if (day.checking) html += '<p class="daynote">Brady is checking a punch from this day.</p>';
       day.shifts.forEach(s => {
-        const when = (s.timeIn || '?') + ' – ' + (s.timeOut || (s.open ? 'now' : '?'));
+        const when = (s.timeIn || '?') + ' – ' + (s.timeOut || (s.open ? 'now' : '?')) + (day.source === 'sheet' && s.sheet === false ? ' · not on the time sheet yet' : '');
         const right = s.hours != null ? '<span class="hrs">' + num(s.hours) + ' hrs</span>'
           : s.open ? '<span class="hrs on">Clocked in</span>'
           : '<span class="hrs warn">' + (s.timeIn ? 'No Out' : 'No In') + '</span>';
@@ -580,6 +587,9 @@
     });
     html += '<div class="total"><span>Week total</span><b>' + num(h.total) + ' hrs</b></div>';
     $('weekBody').innerHTML = html;
+    $('weekFine').textContent = h.sheetRead
+      ? 'Days marked “time sheet” show the hours on your time sheet. Days marked “punches” show your punches until the 7 PM sync adds them. Tell Brady if something looks off.'
+      : 'These are your punches. Brady checks them before payday, so tell him if something looks off.';
     $('weekFine').classList.remove('hidden');
   }
 
