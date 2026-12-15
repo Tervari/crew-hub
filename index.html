@@ -386,7 +386,7 @@
       if (S.view !== view) return;               // a late reply for an earlier screen
       if (pend && S.pending === pend) pendResult(pend, d, true);
       const lp = d.last; S.last = lp || null;
-      if (!lp) { st.innerHTML = '<i></i>No punches yet'; return; }
+      if (!lp) { st.innerHTML = '<i></i>No punches in the last 2 days'; return; }
       const on = /^in$/i.test(lp.punch);
       st.className = 'chip' + (on && lp.today ? ' on' : '');
       st.innerHTML = '<i></i>' + (on && lp.today ? 'Clocked in ' + esc(lp.time) : 'Last: ' + (on ? 'In ' : 'Out ') + esc(lp.time) + ' ' + esc(lp.when)) + (lp.job ? ' · ' + esc(lp.job) : '');
