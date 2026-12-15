@@ -259,6 +259,16 @@
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const store = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
   const recall = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  // Dec 15, 2026: a punch whose reply was lost stays "unconfirmed" on this phone, even if the app is
+  // closed, until the server says whether it saved. The server keeps punch ids for 48 hours.
+  function setPending(p) { S.pending = p; store('pp_pending', p ? JSON.stringify(p) : null); }
+  try {
+    const p = JSON.parse(recall('pp_pending') || 'null');
+    if (p && p.pid && Date.now() - (p.at || 0) < 40 * 3600000) S.pending = p; else store('pp_pending', null);
+  } catch (e) {}
+  const pendLabel = p => (p.type === 'In' ? 'Clock In' : 'Clock Out') + ' for ' + p.job + ' from ' +
+    new Date(p.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) +
+    (new Date(p.at).toDateString() === new Date().toDateString() ? '' : ' on ' + new Date(p.at).toLocaleDateString([], { weekday: 'long' }));
   const show = id => { ['loading', 'pin', 'who', 'main', 'hours', 'sched', 'done'].forEach(s => $(s).classList.toggle('hidden', s !== id)); window.scrollTo(0, 0); };
   const initial = n => (n || '?').trim().charAt(0).toUpperCase();
   // Sign-in: the phone keeps the signed-in person's own pass (never the PIN itself).
@@ -303,7 +313,7 @@
   // This phone's own pass once it has one, otherwise the PIN that was typed.
   function cred() { return PASS ? { me: ME, pass: PASS } : { pin: PIN }; }
   function forget() {
-    S.session++; S.view++; S.pending = null;
+    S.session++; S.view++; setPending(null);
     PIN = PASS = ME = null; S.me = null; S.manager = false;
     ['pp_mepass', 'pp_me', 'pp_setup', 'pp_name'].forEach(k => store(k, null));
     Object.keys(localStorage).filter(k => k.indexOf('pp_mypass:') === 0).forEach(k => store(k, null));
@@ -340,7 +350,7 @@
       if (!cached) return enter();
       if (S.me && !$('main').classList.contains('hidden') && S.job !== OTHER) {
         const j = S.job; renderJobs();
-        if (j && (S.jobs[S.me] || []).includes(j)) selectJob(j); else S.job = null;   // a job that left the list must be picked again
+        if (j && (S.jobs[S.me] || []).includes(j)) selectJob(j, true); else S.job = null;   // a job that left the list must be picked again
       }
     }, e => {
       if (cached) return;
@@ -370,15 +380,44 @@
     hideErr(); renderJobs(); suggest('in');
     const st = $('status'); st.className = 'chip'; st.innerHTML = '<i></i>Checking…';
     show('main');
-    api('last', { name }, d => {
+    const pend = S.pending && S.pending.who === name ? S.pending : null;
+    if (pend) showErr('Your ' + pendLabel(pend) + ' wasn’t confirmed. Checking it now…');
+    api('last', pend ? { name, pid: pend.pid } : { name }, d => {
       if (S.view !== view) return;               // a late reply for an earlier screen
+      if (pend && S.pending === pend) pendResult(pend, d, true);
       const lp = d.last; S.last = lp || null;
       if (!lp) { st.innerHTML = '<i></i>No punches yet'; return; }
       const on = /^in$/i.test(lp.punch);
       st.className = 'chip' + (on && lp.today ? ' on' : '');
       st.innerHTML = '<i></i>' + (on && lp.today ? 'Clocked in ' + esc(lp.time) : 'Last: ' + (on ? 'In ' : 'Out ') + esc(lp.time) + ' ' + esc(lp.when)) + (lp.job ? ' · ' + esc(lp.job) : '');
-      if (on && lp.today) { if (!S.job && (S.jobs[S.me] || []).includes(lp.job)) selectJob(lp.job); suggest('out'); }   // never replace a job they already picked
-    }, () => { if (S.view === view) { S.lastFailed = true; st.innerHTML = '<i></i>Couldn’t check last punch'; } });
+      if (on && lp.today) { if (!S.job && (S.jobs[S.me] || []).includes(lp.job)) selectJob(lp.job, true); suggest('out'); }   // never replace a job they already picked
+    }, () => {
+      if (S.view !== view) return;
+      S.lastFailed = true; st.innerHTML = '<i></i>Couldn’t check last punch';
+      if (pend) showErr('Your ' + pendLabel(pend) + ' still isn’t confirmed: we couldn’t reach the punch clock to check. Open the app again when you have signal.');
+    });
+  }
+
+  // What the server said about an unconfirmed punch. Returns true when it's settled.
+  function pendResult(p, d, later) {
+    const btnName = p.type === 'In' ? 'Clock In' : 'Clock Out';
+    if (d.saved) {
+      setPending(null);
+      if (later) showErr('Your ' + pendLabel(p) + ' did save (' + d.saved.time + (d.saved.id ? ', receipt ' + d.saved.id : '') + '). Nothing else to do.');
+      return true;
+    }
+    if (d.pending) { showErr('Your ' + pendLabel(p) + ' is still being saved. Check again in a minute (close and reopen the app). Don’t punch again yet.'); return false; }
+    if (d.checked) {
+      // The server has no record of it, so it never arrived and a fresh punch can't double up.
+      setPending(null);
+      showErr('Your ' + pendLabel(p) + ' didn’t reach the punch clock, so nothing was saved. ' +
+        (S.me === p.who ? 'Pick ' + p.job + ' and tap ' + btnName + ' again.' : 'Punch it again.'));
+      if (S.me === p.who && (S.jobs[S.me] || []).includes(p.job) && !S.job) selectJob(p.job, true);
+      if (S.me === p.who) S.confirm = p.type + '|' + p.job;   // they already confirmed this punch once
+      return true;
+    }
+    showErr('We couldn’t confirm your ' + pendLabel(p) + '. When you have signal, tap ' + btnName + ' again. If the first one went through, it won’t be saved twice.');
+    return false;
   }
 
   function renderJobs() {
@@ -388,12 +427,13 @@
     $('otherWrap').classList.add('hidden');
   }
 
-  function selectJob(j) {
-    S.job = j; S.confirm = null;
+  // quiet = picked by the app, not by a tap: keep any message on screen and any "tap again" in force.
+  function selectJob(j, quiet) {
+    S.job = j; if (!quiet) S.confirm = null;
     document.querySelectorAll('.job').forEach(b => b.classList.toggle('sel', b.dataset.job === j));
     $('otherWrap').classList.toggle('hidden', j !== OTHER);
     if (j === OTHER) $('otherJob').focus();
-    hideErr();
+    if (!quiet) hideErr();
   }
 
   function suggest(w) {
@@ -433,11 +473,11 @@
     // so the server can tell it's a retry and never saves it twice.
     const pid = retrying ? pend.pid
       : Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-    S.pending = { pid, who, type, job };
+    setPending({ pid, who, type, job, at: retrying && pend.at ? pend.at : Date.now() });
     // The done screen always names the person when a manager punched for someone else,
     // so a reply that lands after switching people can't be mistaken for the new person's.
     const showDone = r => {
-      if (S.pending && S.pending.pid === pid) S.pending = null;
+      if (S.pending && S.pending.pid === pid) setPending(null);
       if (S.me === who && S.view === view) S.last = { punch: r.punch, job: r.job, time: r.time, today: true };
       $('doneId').textContent = r.id ? 'Receipt ' + r.id : '';
       $('doneTitle').textContent = (self ? 'You’re' : who + ' is') + (/^in$/i.test(r.punch) ? ' clocked in' : ' clocked out');
@@ -446,7 +486,7 @@
     };
     const retry = 'When you have signal, tap ' + btnName + ' again. If the first one went through, it won’t be saved twice.';
     api('punch', { name: who, punch: type, job, note: $('note').value.trim(), pid }, d => { done(); showDone(d.result); }, e => {
-      if (!e.unknown) { done(); S.pending = null; return showErr('That punch didn’t save. ' + e.message); }
+      if (!e.unknown) { done(); setPending(null); return showErr('That punch didn’t save. ' + e.message); }
       // The reply was lost, so the punch may have saved anyway. Ask the server about this exact punch.
       // Never say it failed from a guess: keep its id, so tapping again is a safe retry.
       btn.textContent = 'Checking…';
@@ -454,9 +494,10 @@
         done();
         if (d.saved) return showDone(d.saved);
         if (S.view !== view) return;
-        const lp2 = d.last;
+        if (d.pending || d.checked) return pendResult(S.pending || { pid, who, type, job, at: Date.now() }, d, false);
+        const lp2 = d.last;   // an older server that can't look up punch ids
         showErr('We couldn’t confirm that punch saved.' + (lp2 && lp2.today ? ' The last punch on record is ' + lp2.punch + ' at ' + lp2.time + (lp2.job ? ' (' + lp2.job + ')' : '') + '.' : '') + ' ' + retry);
-      }, () => { done(); if (S.view === view) showErr('We couldn’t confirm that punch saved. ' + retry); });
+      }, () => { done(); if (S.view === view) showErr('We couldn’t reach the punch clock to check that punch, so it stays unconfirmed on this phone. ' + retry); });
     });
   }
 
