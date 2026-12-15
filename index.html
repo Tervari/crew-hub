@@ -45,6 +45,12 @@
   .clock::after { content: ''; position: absolute; inset: auto -40px -60px auto; width: 170px; height: 170px; border-radius: 50%; background: rgba(182,173,213,.18); }
   .clock .t { font-family: 'Literata', Georgia, serif; font-size: 46px; font-weight: 500; letter-spacing: .5px; line-height: 1; }
   .clock .d { color: var(--lav); font-weight: 600; font-size: 15px; margin-top: 8px; }
+  .clock { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  /* Dec 15, 2026: hidden speed panel (long-press the clock). */
+  #speed { position: fixed; inset: 0; z-index: 50; background: var(--bg); color: var(--ink); overflow: auto; padding: 16px 16px 40px; }
+  #speed .row { display: flex; gap: 8px; margin-bottom: 12px; }
+  #speed .btn { flex: 1; padding: 12px 6px; font-size: 15px; }
+  #speed pre { white-space: pre-wrap; word-break: break-word; font: 12.5px/1.45 ui-monospace, Menlo, Consolas, monospace; margin: 0; }
 
   .panel { background: var(--panel); border-radius: 22px; padding: 20px 18px; margin-top: 14px; }
 
@@ -250,6 +256,11 @@
   </section>
 </div>
 
+<div id="speed" class="hidden">
+  <div class="row"><button class="btn primary" id="spCopy">Copy</button><button class="btn" id="spClear">Clear</button><button class="btn" id="spClose">Close</button></div>
+  <pre id="spText"></pre>
+</div>
+
 <script src="config.js"></script>
 <script>
 {
@@ -261,6 +272,44 @@
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const store = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
   const recall = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+
+  // Dec 15, 2026: speed timing. This phone keeps its last 40 timings: how long each request took in total, and
+  // the steps the server reported ("t"). Long-press the clock to see them. Nothing is sent anywhere.
+  const APP_VER = 'crew-v30';
+  const SPEED = (() => { try { const a = JSON.parse(recall('pp_speed') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } })();
+  const net = () => { try { return (navigator.connection && navigator.connection.effectiveType) || ''; } catch (e) { return ''; } };
+  function speedLog(e) {
+    e.at = new Date().toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', second: '2-digit' });
+    e.net = net();
+    SPEED.push(e); while (SPEED.length > 40) SPEED.shift();
+    store('pp_speed', JSON.stringify(SPEED));
+  }
+  // Opening the app: ms from the tap on the icon until the page ran, the screen showed, and the two first replies came back.
+  const OPEN = { a: 'open', page: Math.round(performance.now()), sw: !!(navigator.serviceWorker && navigator.serviceWorker.controller) };
+  try { const n = performance.getEntriesByType('navigation')[0]; if (n) OPEN.html = Math.round(n.responseEnd); } catch (e) {}
+  function openMark(k) {
+    if (OPEN.done || k in OPEN) return;
+    OPEN[k] = Math.round(performance.now());
+    if (('setup' in OPEN || OPEN.pin) && 'last' in OPEN) { OPEN.done = true; speedLog(OPEN); }
+  }
+  function speedText() {
+    const ms = v => v == null ? '-' : (v / 1000).toFixed(1) + 's';
+    const lines = SPEED.slice().reverse().map(e => {
+      const tail = (e.net ? ' [' + e.net + ']' : '');
+      if (e.a === 'open') {
+        return e.at + '  OPEN' + tail + '\n    html ' + ms(e.html) + ', page ran ' + ms(e.page) + ', screen ' + ms(e.shown) +
+          ', setup ' + ms(e.setup) + ', last punch ' + ms(e.last) + (e.pin ? ', PIN was asked' : '') + (e.sw ? '' : ', no saved copy');
+      }
+      const srv = Array.isArray(e.srv) ? e.srv : [];
+      const end = srv.length ? srv[srv.length - 1][1] : null;
+      let t = e.at + '  ' + String(e.a).toUpperCase() + tail + '  ' + ms(e.ms) + ' total';
+      if (end != null) t += ' = script ' + ms(end) + ' + Google/network ' + ms(e.ms - end);
+      if (!e.ok) t += '  (failed' + (e.err ? ': ' + e.err : '') + ')';
+      if (srv.length) t += '\n    ' + srv.map(x => x[0] + ' ' + x[1]).join(', ');
+      return t;
+    });
+    return 'Crew Hub ' + APP_VER + ' speed log (newest first)\n' + (navigator.userAgent || '') + '\n\n' + (lines.join('\n\n') || 'No timings yet. Use the app, then come back.');
+  }
   // Dec 15, 2026: a punch whose reply was lost stays "unconfirmed" on this phone, even if the app is
   // closed, until the server says whether it saved. The server keeps punch ids for 48 hours.
   // Review 6 (B5): every unconfirmed punch is kept by its own id, so one person's can't erase another's.
@@ -322,7 +371,11 @@
     // Every request is a POST: the PIN and pass go in the body, never in the web address.
     // (Plain-text body, so the browser sends it straight to Google without an extra check.)
     const opts = { method: 'POST', body: JSON.stringify(Object.assign({ api: action }, params, cred())) };
+    const t0 = performance.now();
+    let logged = false;
     fetch(window.PUNCH_API, opts).then(r => r.json()).then(d => {
+      logged = true;
+      speedLog({ a: action, ms: Math.round(performance.now() - t0), ok: !!(d && d.ok), srv: (d && Array.isArray(d.t)) ? d.t : null, err: d && !d.ok ? String(d.error || '').slice(0, 60) : '' });
       if (S.session !== session) return;            // signed out (or in as someone else) since this was sent
       if (d.pass && d.me) { PASS = d.pass; ME = d.me; PIN = null; store('pp_mepass', PASS); store('pp_me', ME); }
       if (d.ok) return ok(d);
@@ -330,7 +383,9 @@
       if (d.pin) { forget(); return askPin(d.error); }
       const er = new Error(d.error || 'Something went wrong.'); er.locked = d.locked; er.unknown = !!d.unknown;   // Review 6: may have saved
       fail(er);
-    }).catch(() => { if (S.session !== session) return; const er = new Error('No connection. Check your signal and try again.'); er.unknown = true; fail(er); });
+    }).catch(() => {
+      if (!logged) speedLog({ a: action, ms: Math.round(performance.now() - t0), ok: false, err: 'no reply' });
+      if (S.session !== session) return; const er = new Error('No connection. Check your signal and try again.'); er.unknown = true; fail(er); });
   }
 
   // This phone's own pass once it has one, otherwise the PIN that was typed.
@@ -344,6 +399,7 @@
   function signOut() { forget(); askPin(); }
 
   function askPin(msg) {
+    OPEN.pin = true;
     if (S.unbusy) S.unbusy();
     $('pinIn').value = ''; slots();
     $('pinErr').textContent = msg || ''; $('pinErr').classList.toggle('hidden', !msg);
@@ -365,17 +421,19 @@
     if (cached && (!cached.me || cached.me !== ME)) cached = null;   // only this person's own list
     if (cached && cached.people) {
       if (cached.day !== new Date().toDateString()) cached.today = {};
-      applySetup(cached); enter();
+      applySetup(cached); enter(); openMark('shown');
     } else show('loading');
     api('setup', {}, d => {
+      openMark('setup');
       store('pp_setup', JSON.stringify({ me: d.me, manager: !!d.manager, people: d.people, jobs: d.jobs, today: d.today || {}, day: new Date().toDateString() }));
       applySetup(d);
-      if (!cached) return enter();
+      if (!cached) { enter(); openMark('shown'); return; }
       if (S.me && !$('main').classList.contains('hidden') && S.job !== OTHER) {
         const j = S.job; renderJobs();
         if (j && (S.jobs[S.me] || []).includes(j)) selectJob(j, true); else S.job = null;   // a job that left the list must be picked again
       }
     }, e => {
+      openMark('setup');
       if (cached) return;
       $('loading').innerHTML = 'Could not load. ' + esc(e.message) + '<br><br><button class="btn primary" onclick="location.reload()">Try again</button>'; show('loading');
     });
@@ -407,6 +465,7 @@
     pends.forEach(pd => note(pd, 'wait', 'Your ' + pendLabel(pd) + ' wasn’t confirmed. Checking it now…'));
     pends.forEach(pd => checkPend(pd, view));   // Review 6: each unconfirmed punch is checked on its own
     api('last', { name }, d => {
+      openMark('last');
       if (S.view !== view) return;               // a late reply for an earlier screen
       const lp = d.last; S.last = lp || null;
       if (!lp) { st.innerHTML = '<i></i>No punches in the last 2 days'; return; }
@@ -415,6 +474,7 @@
       st.innerHTML = '<i></i>' + (on && lp.today ? 'Clocked in ' + esc(lp.time) : 'Last: ' + (on ? 'In ' : 'Out ') + esc(lp.time) + ' ' + esc(lp.when)) + (lp.job ? ' · ' + esc(lp.job) : '');
       if (on && lp.today) { if (!S.job && (S.jobs[S.me] || []).includes(lp.job)) selectJob(lp.job, true); suggest('out'); }   // never replace a job they already picked
     }, () => {
+      openMark('last');
       if (S.view !== view) return;
       S.lastFailed = true; st.innerHTML = '<i></i>Couldn’t check last punch';
     });
@@ -710,6 +770,22 @@
   };
   $('pinIn').addEventListener('input', () => { if (slots().length === 6) $('pinBtn').click(); });
   $('pinIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('pinBtn').click(); });
+  // Speed panel: press and hold the clock for about a second.
+  (() => {
+    let hold = null;
+    const open = () => { $('spText').textContent = speedText(); $('speed').classList.remove('hidden'); };
+    const stop = () => { clearTimeout(hold); hold = null; };
+    const clk = document.querySelector('.clock');
+    clk.addEventListener('pointerdown', () => { stop(); hold = setTimeout(open, 900); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => clk.addEventListener(ev, stop));
+    clk.addEventListener('contextmenu', e => e.preventDefault());
+    $('spClose').onclick = () => $('speed').classList.add('hidden');
+    $('spClear').onclick = () => { SPEED.length = 0; store('pp_speed', null); $('spText').textContent = speedText(); };
+    $('spCopy').onclick = () => {
+      const txt = speedText(), done = () => { $('spCopy').textContent = 'Copied'; setTimeout(() => { $('spCopy').textContent = 'Copy'; }, 1500); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, () => {});
+    };
+  })();
   if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js'); } catch (e) {} }
 
   start();
