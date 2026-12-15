@@ -97,6 +97,8 @@
   .btn:disabled { opacity: .55; }
   .btn.full { width: 100%; }
   .err { color: var(--red); font-size: 15px; font-weight: 600; margin-top: 10px; }
+  /* warnings sit right above the Clock In / Clock Out buttons, so they're always in view */
+  .bar .err { grid-column: 1 / -1; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--red); }
 
   /* done */
   .done { text-align: center; padding: 30px 20px 24px; }
@@ -192,9 +194,8 @@
     <div class="gap hidden" id="otherWrap"><input type="text" id="otherJob" maxlength="80" placeholder="Type the job name"></div>
     <button class="link gap" id="noteBtn">+ Add a note</button>
     <div class="hidden" id="noteWrap"><textarea id="note" maxlength="300" placeholder="Anything we should know? (optional)"></textarea></div>
-    <div class="err hidden" id="err" role="alert"></div>
-
     <div class="bar">
+      <div class="err hidden" id="err" role="alert"></div>
       <button class="btn primary" id="inBtn">Clock In</button>
       <button class="btn soft" id="outBtn">Clock Out</button>
     </div>
@@ -250,7 +251,9 @@
 <script src="config.js"></script>
 <script>
 {
-  const S = { people: [], jobs: {}, me: null, job: null, busy: false };
+  // session: changes on sign-in/sign-out; view: changes whenever the person on screen changes.
+  // A reply that comes back after either one changed is ignored, so it can't land on the wrong screen.
+  const S = { people: [], jobs: {}, me: null, job: null, busy: false, session: 0, view: 0 };
   const OTHER = '__other__';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -277,6 +280,7 @@
 
   function api(action, params, ok, fail) {
     fail = fail || (e => showErr(e.message || String(e)));
+    const session = S.session;
     let url = window.PUNCH_API, opts;
     if (action === 'punch') {
       opts = { method: 'POST', body: JSON.stringify(Object.assign(cred(), params)) };
@@ -286,18 +290,20 @@
       opts = { method: 'GET' };
     }
     fetch(url, opts).then(r => r.json()).then(d => {
+      if (S.session !== session) return;            // signed out (or in as someone else) since this was sent
       if (d.pass && d.me) { PASS = d.pass; ME = d.me; PIN = null; store('pp_mepass', PASS); store('pp_me', ME); }
       if (d.ok) return ok(d);
       if (d.locked) { PIN = null; return askPin(d.error); }
       if (d.pin) { forget(); return askPin(d.error); }
       const er = new Error(d.error || 'Something went wrong.'); er.locked = d.locked;
       fail(er);
-    }).catch(() => { const er = new Error('No connection. Check your signal and try again.'); er.unknown = true; fail(er); });
+    }).catch(() => { if (S.session !== session) return; const er = new Error('No connection. Check your signal and try again.'); er.unknown = true; fail(er); });
   }
 
   // This phone's own pass once it has one, otherwise the PIN that was typed.
   function cred() { return PASS ? { me: ME, pass: PASS } : { pin: PIN }; }
   function forget() {
+    S.session++; S.view++; S.pending = null;
     PIN = PASS = ME = null; S.me = null; S.manager = false;
     ['pp_mepass', 'pp_me', 'pp_setup', 'pp_name'].forEach(k => store(k, null));
     Object.keys(localStorage).filter(k => k.indexOf('pp_mypass:') === 0).forEach(k => store(k, null));
@@ -332,7 +338,10 @@
       store('pp_setup', JSON.stringify({ me: d.me, manager: !!d.manager, people: d.people, jobs: d.jobs, today: d.today || {}, day: new Date().toDateString() }));
       applySetup(d);
       if (!cached) return enter();
-      if (S.me && !$('main').classList.contains('hidden') && S.job !== OTHER) { const j = S.job; renderJobs(); if (j && (S.jobs[S.me] || []).includes(j)) selectJob(j); }
+      if (S.me && !$('main').classList.contains('hidden') && S.job !== OTHER) {
+        const j = S.job; renderJobs();
+        if (j && (S.jobs[S.me] || []).includes(j)) selectJob(j); else S.job = null;   // a job that left the list must be picked again
+      }
     }, e => {
       if (cached) return;
       $('loading').innerHTML = 'Could not load. ' + esc(e.message) + '<br><br><button class="btn primary" onclick="location.reload()">Try again</button>'; show('loading');
@@ -353,7 +362,8 @@
   }
 
   function pick(name) {
-    S.me = name; S.job = null; S.last = undefined; S.confirm = null; store('pp_name', name);
+    const view = ++S.view;
+    S.me = name; S.job = null; S.last = undefined; S.lastFailed = false; S.confirm = null; store('pp_name', name);
     $('meName').textContent = name; $('meAv').textContent = initial(name);
     $('note').value = ''; $('otherJob').value = '';
     $('noteWrap').classList.add('hidden'); $('noteBtn').classList.remove('hidden');
@@ -361,14 +371,14 @@
     const st = $('status'); st.className = 'chip'; st.innerHTML = '<i></i>Checking…';
     show('main');
     api('last', { name }, d => {
-      if (S.me !== name) return;                 // a late reply for someone else
+      if (S.view !== view) return;               // a late reply for an earlier screen
       const lp = d.last; S.last = lp || null;
       if (!lp) { st.innerHTML = '<i></i>No punches yet'; return; }
       const on = /^in$/i.test(lp.punch);
       st.className = 'chip' + (on && lp.today ? ' on' : '');
       st.innerHTML = '<i></i>' + (on && lp.today ? 'Clocked in ' + esc(lp.time) : 'Last: ' + (on ? 'In ' : 'Out ') + esc(lp.time) + ' ' + esc(lp.when)) + (lp.job ? ' · ' + esc(lp.job) : '');
-      if (on && lp.today) { if ((S.jobs[S.me] || []).includes(lp.job)) selectJob(lp.job); suggest('out'); }
-    }, () => { if (S.me === name) st.innerHTML = '<i></i>Couldn’t check last punch'; });
+      if (on && lp.today) { if (!S.job && (S.jobs[S.me] || []).includes(lp.job)) selectJob(lp.job); suggest('out'); }   // never replace a job they already picked
+    }, () => { if (S.view === view) { S.lastFailed = true; st.innerHTML = '<i></i>Couldn’t check last punch'; } });
   }
 
   function renderJobs() {
@@ -395,49 +405,58 @@
     if (S.busy) return;
     const job = S.job === OTHER ? $('otherJob').value.trim() : S.job;
     if (!job) return showErr(S.job === OTHER ? 'Type the job name.' : 'Pick a job first.');
-    // Ask once before a second In, or an Out without an In today.
-    const lp = S.last, onNow = lp && lp.today && /^in$/i.test(lp.punch);
-    if (lp !== undefined && S.confirm !== type) {
-      if (type === 'In' && onNow) { S.confirm = type; return showErr('You’ve been clocked in since ' + lp.time + (lp.job ? ' (' + lp.job + ')' : '') + '. Tap Clock In again to punch in anyway.'); }
-      if (type === 'Out' && !onNow) { S.confirm = type; return showErr((lp && lp.today ? 'You already clocked out at ' + lp.time + '.' : 'You haven’t clocked in today.') + ' Tap Clock Out again to punch out anyway.'); }
-      if (type === 'Out' && onNow) {
-        const mins = minsSince(lp.time);
-        if (mins !== null && mins < 2) { S.confirm = type; return showErr('You clocked in ' + (mins < 1 ? 'less than a minute' : '1 minute') + ' ago. Tap Clock Out again to clock out anyway.'); }
-        if (lp.job && !same(lp.job, job)) { S.confirm = type; return showErr('You clocked in on ' + lp.job + '. Tap Clock Out again to clock out of ' + job + ' anyway.'); }
+    const who = S.me, view = S.view, self = who === ME;
+    const btnName = type === 'In' ? 'Clock In' : 'Clock Out';
+    // Ask once before an unusual punch. Every reason shows together, right above the buttons,
+    // and the "tap again" only counts for this same punch and job.
+    const lp = S.last, onNow = lp && lp.today && /^in$/i.test(lp.punch), key = type + '|' + job;
+    const pend = S.pending, retrying = !!(pend && pend.who === who && pend.type === type && pend.job === job);
+    if (!retrying && S.confirm !== key) {   // a retry of an unconfirmed punch was already confirmed once
+      const you = self ? 'You' : who, have = self ? 'You’ve' : who + ' has', hvnt = self ? 'You haven’t' : who + ' hasn’t';
+      const why = [];
+      if (lp === undefined) why.push(S.lastFailed ? 'Couldn’t check ' + (self ? 'your' : who + '’s') + ' last punch.' : 'Still checking ' + (self ? 'your' : who + '’s') + ' last punch.');
+      else if (type === 'In' && onNow) why.push(have + ' been clocked in since ' + lp.time + (lp.job ? ' (' + lp.job + ')' : '') + '.');
+      else if (type === 'Out' && !onNow) why.push(lp && lp.today ? you + ' already clocked out at ' + lp.time + '.' : hvnt + ' clocked in today.');
+      else if (type === 'Out' && onNow) {
+        const mins = minsSince(lp.time), quick = mins !== null && mins < 2, other = lp.job && !same(lp.job, job);
+        if (quick || other) why.push(you + ' clocked in ' + (quick ? (mins < 1 ? 'less than a minute' : '1 minute') + ' ago' : '') +
+          (quick && other ? ' ' : '') + (other ? 'on ' + lp.job + ', not ' + job : '') + '.');
       }
+      if (why.length) { S.confirm = key; return showErr(why.join(' ') + ' Tap ' + btnName + ' again to punch ' + type.toLowerCase() + ' anyway.'); }
     }
-    S.confirm = null;
+    S.confirm = null; hideErr();
     S.busy = true; $('inBtn').disabled = $('outBtn').disabled = true;
     const btn = type === 'In' ? $('inBtn') : $('outBtn'); const label = btn.textContent; btn.textContent = 'Saving…';
     const done = () => { S.busy = false; S.unbusy = null; $('inBtn').disabled = $('outBtn').disabled = false; btn.textContent = label; };
     S.unbusy = done;
     // One id per deliberate punch. If the last try ended unsure, the same punch keeps its id,
     // so the server can tell it's a retry and never saves it twice.
-    const pend = S.pending;
-    const pid = pend && pend.who === S.me && pend.type === type && pend.job === job ? pend.pid
+    const pid = retrying ? pend.pid
       : Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-    S.pending = { pid, who: S.me, type, job };
+    S.pending = { pid, who, type, job };
+    // The done screen always names the person when a manager punched for someone else,
+    // so a reply that lands after switching people can't be mistaken for the new person's.
     const showDone = r => {
-      S.pending = null;
-      S.last = { punch: r.punch, job: r.job, time: r.time, today: true };
+      if (S.pending && S.pending.pid === pid) S.pending = null;
+      if (S.me === who && S.view === view) S.last = { punch: r.punch, job: r.job, time: r.time, today: true };
       $('doneId').textContent = r.id ? 'Receipt ' + r.id : '';
-      $('doneTitle').textContent = /^in$/i.test(r.punch) ? 'You’re clocked in' : 'You’re clocked out';
+      $('doneTitle').textContent = (self ? 'You’re' : who + ' is') + (/^in$/i.test(r.punch) ? ' clocked in' : ' clocked out');
       $('doneTime').textContent = r.time; $('doneDate').textContent = r.date; $('doneJob').textContent = r.job;
       show('done');
     };
-    const who = S.me;
+    const retry = 'When you have signal, tap ' + btnName + ' again. If the first one went through, it won’t be saved twice.';
     api('punch', { name: who, punch: type, job, note: $('note').value.trim(), pid }, d => { done(); showDone(d.result); }, e => {
       if (!e.unknown) { done(); S.pending = null; return showErr('That punch didn’t save. ' + e.message); }
-      // The reply was lost, so the punch may have saved anyway. Check before saying it failed.
+      // The reply was lost, so the punch may have saved anyway. Ask the server about this exact punch.
+      // Never say it failed from a guess: keep its id, so tapping again is a safe retry.
       btn.textContent = 'Checking…';
-      api('last', { name: who }, d => {
-        done(); const lp2 = d.last, m = lp2 && lp2.today ? minsSince(lp2.time) : null;
-        if (lp2 && lp2.today && lp2.punch.toLowerCase() === type.toLowerCase() && same(lp2.job, job) && m !== null && m <= 5) {
-          return showDone({ punch: lp2.punch, job: lp2.job, time: lp2.time, date: new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }) });
-        }
-        S.pending = null;
-        showErr('That punch didn’t save. Check your signal and try again.');
-      }, () => { done(); showErr('Couldn’t confirm that punch saved. Check your status line when you have signal before punching again.'); });
+      api('last', { name: who, pid }, d => {
+        done();
+        if (d.saved) return showDone(d.saved);
+        if (S.view !== view) return;
+        const lp2 = d.last;
+        showErr('We couldn’t confirm that punch saved.' + (lp2 && lp2.today ? ' The last punch on record is ' + lp2.punch + ' at ' + lp2.time + (lp2.job ? ' (' + lp2.job + ')' : '') + '.' : '') + ' ' + retry);
+      }, () => { done(); if (S.view === view) showErr('We couldn’t confirm that punch saved. ' + retry); });
     });
   }
 
@@ -530,12 +549,12 @@
     const n = e.target.closest('[data-name]'); if (n) return pick(n.dataset.name);
     const j = e.target.closest('[data-job]'); if (j) return selectJob(j.dataset.job);
   });
-  $('notYou').onclick = () => { if (!S.manager) return signOut(); store('pp_name', null); S.me = null; show('who'); };
+  $('notYou').onclick = () => { if (!S.manager) return signOut(); S.view++; store('pp_name', null); S.me = null; show('who'); };
   $('signOut').onclick = signOut;
   $('noteBtn').onclick = () => { $('noteWrap').classList.remove('hidden'); $('noteBtn').classList.add('hidden'); $('note').focus(); };
   $('inBtn').onclick = () => punch('In');
   $('outBtn').onclick = () => punch('Out');
-  $('doneBtn').onclick = () => pick(S.me);
+  $('doneBtn').onclick = () => S.me ? pick(S.me) : show('who');
   $('hoursBtn').onclick = openHours;
   $('schedBtn').onclick = openSched;
   $('schedBack').onclick = () => show('main');
@@ -544,7 +563,11 @@
   $('hoursBack').onclick = () => show('main');
   $('wkPrev').onclick = () => { S.week--; loadWeek(); };
   $('wkNext').onclick = () => { if (S.week < 0) { S.week++; loadWeek(); } };
-  $('pinBtn').onclick = () => { const v = slots(); if (v.length < 4) return; PIN = v; PASS = null; start(); };
+  $('pinBtn').onclick = () => {
+    const v = slots();
+    if (v.length !== 6) { $('pinErr').textContent = 'Your PIN is 6 digits.'; $('pinErr').classList.remove('hidden'); return; }
+    PIN = v; PASS = null; start();
+  };
   $('pinIn').addEventListener('input', () => { if (slots().length === 6) $('pinBtn').click(); });
   $('pinIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('pinBtn').click(); });
   if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js'); } catch (e) {} }

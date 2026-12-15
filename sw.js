@@ -1,5 +1,5 @@
 // Caches the app shell so it opens fast. Punches always go to the network.
-const C = 'crew-v22';
+const C = 'crew-v23';
 const SHELL = ['config.js', 'logo.png', 'logo-dark.png', 'icon-192.png', 'manifest.webmanifest'];
 // A new version installs only if its page is a real app page (not an error or an
 // empty page from a half-finished publish); otherwise the phone keeps the old one.
