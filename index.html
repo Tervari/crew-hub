@@ -268,6 +268,24 @@
   function savePend() { store('pp_pending', Object.keys(S.pend).length ? JSON.stringify(S.pend) : null); }
   function addPend(p) { S.pend[p.pid] = p; savePend(); }
   function dropPend(pid) { if (S.pend[pid]) { delete S.pend[pid]; savePend(); } }
+  // Review 7 (B5b): what the app says about each unconfirmed punch is kept per punch, so a later answer about
+  // one punch never replaces the warning about another. A "didn't reach the punch clock" warning stays (even if
+  // the app is closed) until that person punches the same thing again or taps "Got it".
+  S.notes = {};                                                    // pid -> { who, kind: 'wait' | 'info', text, at }
+  let MISSED = {};                                                 // pid -> { who, type, job, text, at } (kept on the phone)
+  try { MISSED = JSON.parse(recall('pp_missed') || '{}') || {}; } catch (e) { MISSED = {}; }
+  Object.keys(MISSED).forEach(k => { if (!MISSED[k] || Date.now() - (MISSED[k].at || 0) > 40 * 3600000) delete MISSED[k]; });
+  const saveMissed = () => store('pp_missed', Object.keys(MISSED).length ? JSON.stringify(MISSED) : null);
+  saveMissed();
+  function note(p, kind, text) {
+    if (kind === 'missed') { delete S.notes[p.pid]; MISSED[p.pid] = { who: p.who, type: p.type, job: p.job, text, at: p.at || Date.now() }; saveMissed(); }
+    else { delete MISSED[p.pid]; saveMissed(); S.notes[p.pid] = { who: p.who, kind, text, at: p.at || Date.now() }; }
+    renderErr();
+  }
+  function clearMissed(who, type, job) {
+    Object.keys(MISSED).forEach(k => { const m = MISSED[k]; if (m.who === who && m.type === type && same(m.job, job)) delete MISSED[k]; });
+    saveMissed();
+  }
   const pendsFor = who => Object.keys(S.pend).map(k => S.pend[k]).filter(p => p.who === who).sort((a, b) => a.at - b.at);
   const sameDay = t => new Date(t).toDateString() === new Date().toDateString();
   try {
@@ -382,11 +400,11 @@
     $('meName').textContent = name; $('meAv').textContent = initial(name);
     $('note').value = ''; $('otherJob').value = '';
     $('noteWrap').classList.add('hidden'); $('noteBtn').classList.remove('hidden');
-    hideErr(); renderJobs(); suggest('in');
+    S.notes = {}; hideErr(); renderJobs(); suggest('in');
     const st = $('status'); st.className = 'chip'; st.innerHTML = '<i></i>Checking…';
     show('main');
     const pends = pendsFor(name);
-    if (pends.length) showErr('Your ' + pendLabel(pends[pends.length - 1]) + ' wasn’t confirmed. Checking it now…');
+    pends.forEach(pd => note(pd, 'wait', 'Your ' + pendLabel(pd) + ' wasn’t confirmed. Checking it now…'));
     pends.forEach(pd => checkPend(pd, view));   // Review 6: each unconfirmed punch is checked on its own
     api('last', { name }, d => {
       if (S.view !== view) return;               // a late reply for an earlier screen
@@ -409,7 +427,7 @@
       pendResult(pd, d, true);
     }, () => {
       if (S.view !== view) return;
-      showErr('Your ' + pendLabel(pd) + ' still isn’t confirmed: we couldn’t reach the punch clock to check. Open the app again when you have signal.');
+      note(pd, 'wait', 'Your ' + pendLabel(pd) + ' still isn’t confirmed: we couldn’t reach the punch clock to check. Open the app again when you have signal.');
     });
   }
 
@@ -418,12 +436,14 @@
     const btnName = p.type === 'In' ? 'Clock In' : 'Clock Out';
     if (d.saved) {
       dropPend(p.pid);
-      if (later) showErr('Your ' + pendLabel(p) + ' did save (' + d.saved.time + (d.saved.id ? ', receipt ' + d.saved.id : '') + '). Nothing else to do.');
+      if (later) note(p, 'info', 'Your ' + pendLabel(p) + ' did save (' + d.saved.time + (d.saved.id ? ', receipt ' + d.saved.id : '') + ').' +
+        (d.saved.matched ? ' It was found in the punch log by time and job; Brady will double-check it.' : ' Nothing else to do for it.'));
+      else { delete S.notes[p.pid]; renderErr(); }
       return true;
     }
     if (d.pending) {
       // Review 6: it may still save. A same-day retry reuses its id, so tapping again can't double it.
-      showErr('We can’t tell yet whether your ' + pendLabel(p) + ' saved. ' + (sameDay(p.at) && S.me === p.who
+      note(p, 'wait', 'We can’t tell yet whether your ' + pendLabel(p) + ' saved. ' + (sameDay(p.at) && S.me === p.who
         ? 'Tapping ' + btnName + ' again for ' + p.job + ' is safe: it won’t be saved twice.'
         : 'Don’t punch it again yet. Open the app again in a few minutes to check.'));
       return false;
@@ -431,14 +451,14 @@
     if (d.checked) {
       // The server has no record of it and it can't still be on its way, so it never arrived.
       dropPend(p.pid);
-      showErr('Your ' + pendLabel(p) + ' didn’t reach the punch clock, so nothing was saved. ' +
+      note(p, 'missed', 'Your ' + pendLabel(p) + ' didn’t reach the punch clock, so nothing was saved. ' +
         (S.me === p.who ? 'Pick ' + p.job + ' and tap ' + btnName + ' again.' : 'Punch it again.'));
       if (S.me === p.who && (S.jobs[S.me] || []).includes(p.job) && !S.job) selectJob(p.job, true);
       // They already tapped this punch once. That counts as the "tap again", but only for today's reasons as they stand now.
       if (S.me === p.who && sameDay(p.at) && S.last !== undefined) S.confirm = p.type + '|' + p.job + '|' + warnings(p.who, p.type, p.job).join(' ');
       return true;
     }
-    showErr('We couldn’t confirm your ' + pendLabel(p) + '. When you have signal, tap ' + btnName + ' again. If the first one went through, it won’t be saved twice.');
+    note(p, 'wait', 'We couldn’t confirm your ' + pendLabel(p) + '. When you have signal, tap ' + btnName + ' again. If the first one went through, it won’t be saved twice.');
     return false;
   }
 
@@ -490,7 +510,10 @@
     const key = type + '|' + job;
     // Review 6 (B4): only an unconfirmed punch from TODAY for this person, direction and job is retried with
     // its old id. Anything older is a new shift and gets a new id (the old one is still checked on its own).
-    const pend = pendsFor(who).filter(p => p.type === type && p.job === job && sameDay(p.at)).pop(), retrying = !!pend;
+    // Review 7 (B4b): and only while it is a retry, not a new shift: tapped in the last 30 minutes, and no
+    // punch on record after it (a noon Out after an 8 AM In means a 1 PM In is a new punch).
+    const pend = pendsFor(who).filter(p => p.type === type && p.job === job && sameDay(p.at) &&
+      Date.now() - (p.sent || p.at || 0) < 30 * 60000 && !(who === S.me && laterOnRecord(p))).pop(), retrying = !!pend;
     if (!retrying) {
       const why = warnings(who, type, job);
       // Review 6 (B3): "tap again" only counts for this punch AND these same reasons. If the reasons change
@@ -512,16 +535,24 @@
     // The done screen always names the person when a manager punched for someone else,
     // so a reply that lands after switching people can't be mistaken for the new person's.
     const showDone = r => {
-      dropPend(pid);
+      dropPend(pid); delete S.notes[pid]; clearMissed(who, type, job);
       if (S.me === who && S.view === view) S.last = { punch: r.punch, job: r.job, time: r.time, today: true };
-      $('doneId').textContent = (r.id ? 'Receipt ' + r.id : '') + (r.repeat ? ' · saved from your earlier tap, no new punch added' : '');
+      $('doneId').textContent = (r.id ? 'Receipt ' + r.id : '') + (r.repeat ? ' · saved from your earlier tap, no new punch added' : '') +
+        (r.matched ? ' · found in the punch log by time and job; Brady will double-check it' : '');
       $('doneTitle').textContent = (self ? 'You’re' : who + ' is') + (/^in$/i.test(r.punch) ? ' clocked in' : ' clocked out');
       $('doneTime').textContent = r.time; $('doneDate').textContent = r.date; $('doneJob').textContent = r.job;
       show('done');
     };
     const retry = 'When you have signal, tap ' + btnName + ' again. If the first one went through, it won’t be saved twice.';
     api('punch', { name: who, punch: type, job, note: $('note').value.trim(), pid }, d => { done(); showDone(d.result); }, e => {
-      if (!e.unknown) { done(); dropPend(pid); return showErr('That punch didn’t save. ' + e.message); }
+      if (!e.unknown) {
+        done();
+        // Review 7 (B1b): this try didn't run (for example "busy"), but an earlier try with this id may still
+        // finish. Keep the id, so the next tap is still a safe retry and never a second punch.
+        if (retrying) return note(S.pend[pid] || pend, 'wait', 'That try didn’t go through: ' + e.message + ' Your earlier ' + btnName + ' for ' + job +
+          ' still isn’t confirmed. Tap ' + btnName + ' again in a moment: it won’t be saved twice.');
+        dropPend(pid); return showErr('That punch didn’t save. ' + e.message);
+      }
       // The reply was lost, so the punch may have saved anyway. Ask the server about this exact punch.
       // Never say it failed from a guess: keep its id, so tapping again is a safe retry.
       btn.textContent = 'Checking…';
@@ -534,6 +565,17 @@
         showErr('We couldn’t confirm that punch saved.' + (lp2 && lp2.today ? ' The last punch on record is ' + lp2.punch + ' at ' + lp2.time + (lp2.job ? ' (' + lp2.job + ')' : '') + '.' : '') + ' ' + retry);
       }, () => { done(); if (S.view === view) showErr('We couldn’t reach the punch clock to check that punch, so it stays unconfirmed on this phone. ' + retry); });
     });
+  }
+
+  // Review 7 (B4b): the last punch on record today is later than this unconfirmed one (to the minute).
+  function laterOnRecord(p) {
+    const lp = S.last;
+    if (!lp || !lp.today || !sameDay(p.at)) return false;
+    const ago = minsSince(lp.time);
+    if (ago === null) return false;
+    const now = new Date(), at = new Date(p.at);
+    const lpMin = now.getHours() * 60 + now.getMinutes() - ago, pMin = at.getHours() * 60 + at.getMinutes();
+    return lpMin > pMin;
   }
 
   // Minutes since a "3:41 PM" time earlier today, or null if it can't be read.
@@ -626,10 +668,24 @@
     }, e => { if (S.me === who && S.sweek === wk) $('schedBody').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
   }
 
-  function showErr(m) { $('err').textContent = m; $('err').classList.remove('hidden'); }
-  function hideErr() { $('err').classList.add('hidden'); }
+  // The message line: the latest general message, then one line per unconfirmed or missed punch for this person.
+  function renderErr() {
+    const lines = [];
+    if (S.msg) lines.push('<div>' + esc(S.msg) + '</div>');
+    const mine = (o, k) => !S.me || o[k].who === S.me;
+    Object.keys(S.notes).filter(k => mine(S.notes, k)).sort((a, b) => S.notes[a].at - S.notes[b].at)
+      .forEach(k => lines.push('<div>' + esc(S.notes[k].text) + '</div>'));
+    Object.keys(MISSED).filter(k => mine(MISSED, k)).sort((a, b) => MISSED[a].at - MISSED[b].at)
+      .forEach(k => lines.push('<div>' + esc(MISSED[k].text) + ' <button class="link" data-gotit="' + esc(k) + '">Got it</button></div>'));
+    $('err').innerHTML = lines.join('');
+    $('err').classList.toggle('hidden', !lines.length);
+  }
+  function showErr(m) { S.msg = m; renderErr(); }
+  // Clears the general message and "did save" notes. Unconfirmed and missed punches stay on screen.
+  function hideErr() { S.msg = ''; Object.keys(S.notes).forEach(k => { if (S.notes[k].kind === 'info') delete S.notes[k]; }); renderErr(); }
 
   document.addEventListener('click', e => {
+    const g = e.target.closest('[data-gotit]'); if (g) { delete MISSED[g.dataset.gotit]; saveMissed(); return renderErr(); }
     const n = e.target.closest('[data-name]'); if (n) return pick(n.dataset.name);
     const j = e.target.closest('[data-job]'); if (j) return selectJob(j.dataset.job);
   });
