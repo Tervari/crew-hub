@@ -181,6 +181,7 @@
       <h1>Who's punching?</h1>
       <p class="sub">This phone will remember you.</p>
       <div class="names" id="names"></div>
+      <button class="link hidden" id="phonesBtn" style="margin-top:16px">Signed-in phones</button>
       <button class="link" id="signOut" style="margin-top:16px">Sign out</button>
     </div>
   </section>
@@ -241,6 +242,17 @@
     </div>
     <div id="schedBody"></div>
     <p class="fine hidden" id="schedFine">From the job calendar. Plans can change, so check with Brady if something looks off.</p>
+  </section>
+
+  <section id="phones" class="hidden">
+    <div class="panel">
+      <div class="me">
+        <div class="who"><h1>Signed-in phones</h1><span class="chip">These can punch without typing a PIN.</span></div>
+        <button class="link" id="phonesBack">Back</button>
+      </div>
+    </div>
+    <div id="phonesBody"></div>
+    <p class="fine">Signing out a phone means that person types their PIN on it again. A phone that isn't used for 30 days signs out by itself.</p>
   </section>
 
   <section id="done" class="hidden">
@@ -346,7 +358,7 @@
   const pendLabel = p => (p.type === 'In' ? 'Clock In' : 'Clock Out') + ' for ' + p.job + ' from ' +
     new Date(p.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) +
     (new Date(p.at).toDateString() === new Date().toDateString() ? '' : ' on ' + new Date(p.at).toLocaleDateString([], { weekday: 'long' }));
-  const show = id => { ['loading', 'pin', 'who', 'main', 'hours', 'sched', 'done'].forEach(s => $(s).classList.toggle('hidden', s !== id)); window.scrollTo(0, 0); };
+  const show = id => { ['loading', 'pin', 'who', 'main', 'hours', 'sched', 'phones', 'done'].forEach(s => $(s).classList.toggle('hidden', s !== id)); window.scrollTo(0, 0); };
   const initial = n => (n || '?').trim().charAt(0).toUpperCase();
   // Sign-in: the phone keeps the signed-in person's own pass (never the PIN itself).
   ['pp_pin', 'pp_pass'].forEach(k => store(k, null));            // old shared crew PIN / crew pass
@@ -389,14 +401,43 @@
   }
 
   // This phone's own pass once it has one, otherwise the PIN that was typed.
-  function cred() { return PASS ? { me: ME, pass: PASS } : { pin: PIN }; }
+  // Dec 15, 2026: with the PIN goes a short phone label ("Android phone (Chrome)") for the signed-in phones list.
+  function cred() { return PASS ? { me: ME, pass: PASS } : { pin: PIN, dev: devLabel() }; }
+  function devLabel() {
+    const u = navigator.userAgent || '';
+    const os = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android phone' : /Windows/.test(u) ? 'Windows computer' : /Mac OS X/.test(u) ? 'Mac' : 'Phone';
+    const home = window.matchMedia && matchMedia('(display-mode: standalone)').matches;
+    const br = /SamsungBrowser/.test(u) ? 'Samsung Internet' : /EdgA?\//.test(u) ? 'Edge' : /CriOS|Chrome\//.test(u) ? 'Chrome' : /FxiOS|Firefox\//.test(u) ? 'Firefox' : /Safari\//.test(u) ? 'Safari' : '';
+    return os + (home ? ' (home screen app)' : br ? ' (' + br + ')' : '');
+  }
   function forget() {
     S.session++; S.view++; S.pend = {}; savePend();
     PIN = PASS = ME = null; S.me = null; S.manager = false;
     ['pp_mepass', 'pp_me', 'pp_setup', 'pp_name'].forEach(k => store(k, null));
     Object.keys(localStorage).filter(k => k.indexOf('pp_mypass:') === 0).forEach(k => store(k, null));
   }
-  function signOut() { forget(); askPin(); }
+  function signOut() {
+    // Dec 15, 2026: also tell the server, so this phone's pass stops working there too. No need to wait.
+    if (PASS && window.PUNCH_API) { try { fetch(window.PUNCH_API, { method: 'POST', body: JSON.stringify({ api: 'signout', me: ME, pass: PASS }) }).catch(() => {}); } catch (e) {} }
+    forget(); askPin();
+  }
+
+  // Dec 15, 2026: managers see every signed-in phone and can sign out one (a lost phone, say).
+  function openPhones() { show('phones'); loadPhones(); }
+  function loadPhones(params) {
+    const view = S.view;
+    $('phonesBody').innerHTML = '<div class="loading"><div class="spinner"></div>Loading…</div>';
+    api(params ? 'phoneout' : 'phones', params || {}, d => { if (S.view === view) renderPhones(d.phones || []); },
+      e => { if (S.view === view) $('phonesBody').innerHTML = '<p class="daynote">' + esc(e.message) + '</p>'; });
+  }
+  function renderPhones(list) {
+    const day = ms => new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' });
+    $('phonesBody').innerHTML = list.length ? list.map(x =>
+      '<div class="shift"><div class="what"><b>' + esc(x.name) + (x.here ? ' · this phone' : '') + '</b><span>' + esc(x.phone) +
+      '</span><span>Signed in ' + day(x.since) + ' · last used ' + day(x.last) + '</span></div>' +
+      '<button class="link" data-phoneout="' + esc(x.id) + '" data-here="' + (x.here ? 1 : 0) + '">Sign out</button></div>').join('')
+      : '<p class="daynote">No phones are signed in with the new sign-in yet. Each phone shows up here after its next use.</p>';
+  }
 
   function askPin(msg) {
     OPEN.pin = true;
@@ -443,6 +484,7 @@
     S.people = d.people; S.jobs = d.jobs; S.today = d.today || {}; S.manager = !!d.manager;
     if (d.me) ME = d.me;
     $('notYou').textContent = S.manager ? 'Switch' : 'Sign out';
+    $('phonesBtn').classList.toggle('hidden', !S.manager);
     $('names').innerHTML = S.people.map(p => '<button data-name="' + esc(p) + '"><span class="av">' + esc(initial(p)) + '</span>' + esc(p) + '</button>').join('');
   }
 
@@ -748,7 +790,16 @@
     const g = e.target.closest('[data-gotit]'); if (g) { delete MISSED[g.dataset.gotit]; saveMissed(); return renderErr(); }
     const n = e.target.closest('[data-name]'); if (n) return pick(n.dataset.name);
     const j = e.target.closest('[data-job]'); if (j) return selectJob(j.dataset.job);
+    const o = e.target.closest('[data-phoneout]');
+    if (o) {
+      // Two taps, so a stray tap can't sign anyone out.
+      if (!o.dataset.sure) { o.dataset.sure = '1'; o.textContent = 'Tap again to sign out'; return; }
+      if (o.dataset.here === '1') return signOut();
+      return loadPhones({ id: o.dataset.phoneout });
+    }
   });
+  $('phonesBtn').onclick = openPhones;
+  $('phonesBack').onclick = () => show('who');
   $('notYou').onclick = () => { if (!S.manager) return signOut(); S.view++; store('pp_name', null); S.me = null; show('who'); };
   $('signOut').onclick = signOut;
   $('noteBtn').onclick = () => { $('noteWrap').classList.remove('hidden'); $('noteBtn').classList.add('hidden'); $('note').focus(); };
