@@ -287,7 +287,7 @@
 
   // Dec 15, 2026: speed timing. This phone keeps its last 40 timings: how long each request took in total, and
   // the steps the server reported ("t"). Long-press the clock to see them. Nothing is sent anywhere.
-  const APP_VER = 'crew-v30';
+  const APP_VER = 'crew-v32';   // Review 9 (B6): always the same as the cache name in sw.js (a test checks)
   const SPEED = (() => { try { const a = JSON.parse(recall('pp_speed') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } })();
   const net = () => { try { return (navigator.connection && navigator.connection.effectiveType) || ''; } catch (e) { return ''; } };
   function speedLog(e) {
@@ -411,14 +411,30 @@
     return os + (home ? ' (home screen app)' : br ? ' (' + br + ')' : '');
   }
   function forget() {
-    S.session++; S.view++; S.pend = {}; savePend();
+    // Review 9 (B1): unconfirmed punches are NOT forgotten. They are this phone's only evidence of a punch that may
+    // be missing, so they are checked again (per person) as soon as that person, or a manager, signs in again.
+    // Review 9 (B5): the speed log is cleared, so error text naming someone isn't shown on the PIN screen.
+    S.session++; S.view++;
+    SPEED.length = 0; store('pp_speed', null);
     PIN = PASS = ME = null; S.me = null; S.manager = false;
     ['pp_mepass', 'pp_me', 'pp_setup', 'pp_name'].forEach(k => store(k, null));
     Object.keys(localStorage).filter(k => k.indexOf('pp_mypass:') === 0).forEach(k => store(k, null));
   }
   function signOut() {
-    // Dec 15, 2026: also tell the server, so this phone's pass stops working there too. No need to wait.
-    if (PASS && window.PUNCH_API) { try { fetch(window.PUNCH_API, { method: 'POST', body: JSON.stringify({ api: 'signout', me: ME, pass: PASS }) }).catch(() => {}); } catch (e) {} }
+    // Dec 15, 2026: also tell the server, so this phone's pass stops working there too.
+    // Review 9 (B2): this phone is signed out right away either way, but if the punch clock didn't confirm it,
+    // the PIN screen says so (the pass may still work there until it is signed out from Signed-in phones).
+    const warn = () => {
+      if ($('pin').classList.contains('hidden') || PASS) return;
+      $('pinErr').textContent = 'Signed out on this phone, but the punch clock didn’t confirm it. If this phone could be lost, ask a manager to sign it out under Signed-in phones.';
+      $('pinErr').classList.remove('hidden');
+    };
+    if (PASS && window.PUNCH_API) {
+      try {
+        fetch(window.PUNCH_API, { method: 'POST', body: JSON.stringify({ api: 'signout', me: ME, pass: PASS }) })
+          .then(r => r.json()).then(d => { if (!d || !d.ok) warn(); }).catch(warn);
+      } catch (e) { setTimeout(warn, 0); }
+    }
     forget(); askPin();
   }
 
@@ -428,10 +444,17 @@
     const view = S.view;
     $('phonesBody').innerHTML = '<div class="loading"><div class="spinner"></div>Loading…</div>';
     api(params ? 'phoneout' : 'phones', params || {}, d => { if (S.view === view) renderPhones(d.phones || []); },
-      e => { if (S.view === view) $('phonesBody').innerHTML = '<p class="daynote">' + esc(e.message) + '</p>'; });
+      e => {
+        if (S.view !== view) return;
+        // Review 9 (R1b): a punch clock from before Dec 16 doesn't know this request.
+        const m = /^Unknown request/.test(e.message) ? 'The punch clock hasn’t been updated for this yet. Nothing was changed.' : e.message;
+        $('phonesBody').innerHTML = '<p class="daynote">' + esc(m) + '</p>';
+      });
   }
   function renderPhones(list) {
-    const day = ms => new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' });
+    // Review 9 (B4): date and time, so two phones signed in the same day can be told apart.
+    const day = ms => new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' +
+      new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     $('phonesBody').innerHTML = list.length ? list.map(x =>
       '<div class="shift"><div class="what"><b>' + esc(x.name) + (x.here ? ' · this phone' : '') + '</b><span>' + esc(x.phone) +
       '</span><span>Signed in ' + day(x.since) + ' · last used ' + day(x.last) + '</span></div>' +
@@ -469,6 +492,9 @@
       store('pp_setup', JSON.stringify({ me: d.me, manager: !!d.manager, people: d.people, jobs: d.jobs, today: d.today || {}, day: new Date().toDateString() }));
       applySetup(d);
       if (!cached) { enter(); openMark('shown'); return; }
+      // Review 9 (B7): the kept list let a manager's screen open on someone else. If the server now says this
+      // phone may only punch for itself (or that person is no longer listed), go back to the signed-in person.
+      if (S.me && (!S.people.includes(S.me) || (!S.manager && S.me !== ME))) { enter(); return; }
       if (S.me && !$('main').classList.contains('hidden') && S.job !== OTHER) {
         const j = S.job; renderJobs();
         if (j && (S.jobs[S.me] || []).includes(j)) selectJob(j, true); else S.job = null;   // a job that left the list must be picked again
@@ -640,7 +666,8 @@
       dropPend(pid); delete S.notes[pid]; clearMissed(who, type, job);
       if (S.me === who && S.view === view) S.last = { punch: r.punch, job: r.job, time: r.time, today: true };
       $('doneId').textContent = (r.id ? 'Receipt ' + r.id : '') + (r.repeat ? ' · saved from your earlier tap, no new punch added' : '') +
-        (r.matched ? ' · found in the punch log by time and job; Brady will double-check it' : '');
+        (r.matched ? ' · found in the punch log by time and job; Brady will double-check it' : '') +
+        (r.noteLost ? ' · your note wasn’t saved (the punch clock has no note box for you right now)' : '');
       $('doneTitle').textContent = (self ? 'You’re' : who + ' is') + (/^in$/i.test(r.punch) ? ' clocked in' : ' clocked out');
       $('doneTime').textContent = r.time; $('doneDate').textContent = r.date; $('doneJob').textContent = r.job;
       show('done');
